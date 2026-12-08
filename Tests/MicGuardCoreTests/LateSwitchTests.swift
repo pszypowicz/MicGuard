@@ -242,4 +242,28 @@ struct LateSwitchTests {
         #expect(mockAudio.setInputDeviceCalls == ["USB Microphone", "MacBook Pro Microphone"])
         #expect(monitor.currentDevice == "MacBook Pro Microphone")
     }
+
+    @Test("Switch never lands and late callbacks keep retrying it → timeout still runs from the first request")
+    func retriesKeepTheFirstDeadline() {
+        let (monitor, mockAudio, prefs) = makeMonitor(
+            preferred: "MacBook Pro Microphone",
+            current: macbook,
+            devices: [macbook, usbMic, studioMic]
+        )
+        mockAudio.setInputDeviceAppliesImmediately = false
+        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
+
+        // 6 s later a late callback is reverted, which requests the same device again
+        monitor.pendingSwitch?.requestedAt -= 6
+        monitor.handleDefaultInputChanged()
+        #expect(mockAudio.setInputDeviceCalls == ["USB Microphone", "USB Microphone"])
+
+        // 5 s after that, 11 s after the first request, the user switches in System Settings
+        monitor.pendingSwitch?.requestedAt -= 5
+        mockAudio.currentDefault = studioMic
+        monitor.handleDefaultInputChanged()
+
+        #expect(prefs.preferredDevice == "Studio Microphone")
+    }
 }

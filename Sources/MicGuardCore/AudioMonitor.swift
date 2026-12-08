@@ -154,7 +154,7 @@ public final class AudioMonitor {
 
     /// Switches the input. CoreAudio can apply the switch after this
     /// returns, so an unapplied switch is recorded in `pendingSwitch`, and it
-    /// replaces any earlier record. Until it lands, a callback that still
+    /// replaces any earlier record for another device. Until it lands, a callback that still
     /// reports the previous device is reverted instead of saved as the
     /// user's choice.
     @discardableResult
@@ -165,7 +165,9 @@ public final class AudioMonitor {
         }
         if audio.currentInputDevice()?.name == name {
             pendingSwitch = nil
-        } else {
+        } else if pendingSwitch?.name != name {
+            // A retry of the same device keeps the first deadline, so
+            // repeated reverts can't hold off the timeout.
             pendingSwitch = (name, CFAbsoluteTimeGetCurrent())
         }
         currentDevice = name
