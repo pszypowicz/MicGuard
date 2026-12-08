@@ -148,14 +148,15 @@ public final class AudioMonitor {
         fallbackDevice = name
         logger.info("Fallback device set to '\(name, privacy: .public)'")
         guard !name.isEmpty, protectedDevice(among: audio.listInputDevices()) == name,
-              audio.currentInputDevice()?.name != name else { return }
+              audio.currentInputDevice()?.name != name || pendingSwitch != nil else { return }
         switchInput(to: name)
     }
 
-    /// Switches the input outside a CoreAudio callback. CoreAudio can apply
-    /// the switch after this returns, so an unapplied switch is recorded in
-    /// `pendingSwitch`. Until it lands, a callback that still reports the
-    /// previous device is reverted instead of saved as the user's choice.
+    /// Switches the input. CoreAudio can apply the switch after this
+    /// returns, so an unapplied switch is recorded in `pendingSwitch`, and it
+    /// replaces any earlier record. Until it lands, a callback that still
+    /// reports the previous device is reverted instead of saved as the
+    /// user's choice.
     @discardableResult
     private func switchInput(to name: String) -> Bool {
         guard audio.setInputDevice(name: name) else {
@@ -227,13 +228,9 @@ public final class AudioMonitor {
         // protected device.
         if let target = protectedDevice(among: newDevices),
            addedNames.contains(target) || (currentLeft && target != preferredDevice),
-           audio.currentInputDevice()?.name != target {
-            if audio.setInputDevice(name: target) {
-                logger.info("Switching to '\(target, privacy: .public)' after a device change")
-                currentDevice = target
-            } else {
-                logger.error("Failed to set input device to '\(target, privacy: .public)'")
-            }
+           audio.currentInputDevice()?.name != target,
+           switchInput(to: target) {
+            logger.info("Switched to '\(target, privacy: .public)' after a device change")
         }
     }
 
@@ -278,10 +275,7 @@ public final class AudioMonitor {
             if let target = protectedDevice(among: audio.listInputDevices()),
                newDefault.name != target {
                 logger.info("Manual mode: reverting to '\(target, privacy: .public)' (was '\(newDefault.name, privacy: .public)')")
-                if audio.setInputDevice(name: target) {
-                    currentDevice = target
-                    return
-                }
+                if switchInput(to: target) { return }
             }
             currentDevice = newDefault.name
             return
@@ -297,7 +291,8 @@ public final class AudioMonitor {
 
         let isSettled = CFAbsoluteTimeGetCurrent() - lastDeviceListChange >= settleSeconds
 
-        if isSettled && !isNew && pendingSwitch == nil {
+        let userSwitch = isSettled && !isNew
+        if userSwitch && pendingSwitch == nil {
             // Known device, devices settled, and no switch of MicGuard's own
             // still pending - user switch via System Settings.
             // While the preferred device is offline, the choice replaces the
@@ -330,8 +325,12 @@ public final class AudioMonitor {
                     logger.info("Protecting '\(protected, privacy: .public)' - reverting from '\(newDefault.name, privacy: .public)' (settle: \(settleLeft, format: .fixed(precision: 1), privacy: .public)s left)")
                 }
                 revertHijack()
-                // Extend settle period - a revert means devices aren't stable yet
-                lastDeviceListChange = CFAbsoluteTimeGetCurrent()
+                // Extend settle period - a revert means devices aren't stable
+                // yet. A callback that only predates MicGuard's own switch
+                // says nothing about device stability, so it doesn't extend it.
+                if !userSwitch {
+                    lastDeviceListChange = CFAbsoluteTimeGetCurrent()
+                }
             }
         }
     }
@@ -362,13 +361,10 @@ public final class AudioMonitor {
     /// Revert to the protected device after a new device took over.
     func revertHijack() {
         _ = readPreference()
-        if let target = protectedDevice(among: audio.listInputDevices()) {
-            if audio.setInputDevice(name: target) {
-                logger.info("Reverting to '\(target, privacy: .public)'")
-                currentDevice = target
-                return
-            }
-            logger.error("Failed to set input device to '\(target, privacy: .public)'")
+        if let target = protectedDevice(among: audio.listInputDevices()),
+           switchInput(to: target) {
+            logger.info("Reverted to '\(target, privacy: .public)'")
+            return
         }
         if let device = audio.currentInputDevice() {
             logger.info("Staying on '\(device.name, privacy: .public)'")

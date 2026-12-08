@@ -178,4 +178,68 @@ struct LateSwitchTests {
 
         #expect(prefs.preferredDevice == "Studio Microphone")
     }
+
+    @Test("Preferred reconnects and replaces a pending fallback switch → a later switch in System Settings is saved")
+    func pendingSwitchReplacedByReconnect() {
+        let (monitor, mockAudio, prefs) = makeMonitor(
+            preferred: "Studio Microphone",
+            current: macbook,
+            devices: [macbook, usbMic]
+        )
+        mockAudio.setInputDeviceAppliesImmediately = false
+        monitor.setFallbackDevice(name: "USB Microphone")
+
+        // The preferred device reconnects, and MicGuard's switch to it lands
+        mockAudio.setInputDeviceAppliesImmediately = true
+        mockAudio.devices = [macbook, usbMic, studioMic]
+        monitor.handleDeviceListChanged()
+        monitor.handleDefaultInputChanged()
+        #expect(monitor.currentDevice == "Studio Microphone")
+
+        monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
+        mockAudio.currentDefault = macbook
+        monitor.handleDefaultInputChanged()
+
+        #expect(prefs.preferredDevice == "MacBook Pro Microphone")
+    }
+
+    @Test("Late callback reverted, then the switch lands → a switch in System Settings right after is saved")
+    func revertOfLateCallbackKeepsSettlePeriod() {
+        let (monitor, mockAudio, prefs) = makeMonitor(
+            preferred: "MacBook Pro Microphone",
+            current: macbook,
+            devices: [macbook, usbMic, studioMic]
+        )
+        monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
+        mockAudio.setInputDeviceAppliesImmediately = false
+
+        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.handleDefaultInputChanged()
+
+        // The switch lands
+        mockAudio.currentDefault = usbMic
+        monitor.handleDefaultInputChanged()
+
+        mockAudio.currentDefault = studioMic
+        monitor.handleDefaultInputChanged()
+
+        #expect(prefs.preferredDevice == "Studio Microphone")
+    }
+
+    @Test("Fallback picked, then the still-active device picked again before the first switch lands → input stays on it")
+    func pendingFallbackUndone() {
+        let (monitor, mockAudio, prefs) = makeMonitor(
+            preferred: "Studio Microphone",
+            current: macbook,
+            devices: [macbook, usbMic]
+        )
+        mockAudio.setInputDeviceAppliesImmediately = false
+
+        monitor.setFallbackDevice(name: "USB Microphone")
+        monitor.setFallbackDevice(name: "MacBook Pro Microphone")
+
+        #expect(prefs.fallbackDevice == "MacBook Pro Microphone")
+        #expect(mockAudio.setInputDeviceCalls == ["USB Microphone", "MacBook Pro Microphone"])
+        #expect(monitor.currentDevice == "MacBook Pro Microphone")
+    }
 }
