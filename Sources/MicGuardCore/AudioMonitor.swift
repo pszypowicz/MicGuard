@@ -31,7 +31,14 @@ public final class AudioMonitor {
     public var inputDevices: [(id: AudioDeviceID, name: String)] = []
 
     var previousDeviceIDs: Set<AudioDeviceID> = []
+    /// Start of the settle period: the last device list change, or the last
+    /// revert MicGuard made.
     var lastDeviceListChange: CFAbsoluteTime = 0
+    /// A switch MicGuard requested that CoreAudio had not applied when the
+    /// request returned.
+    var pendingSwitch: (name: String, requestedAt: CFAbsoluteTime)?
+    /// How long an unapplied switch keeps blocking learning.
+    static let pendingSwitchTimeout: TimeInterval = 10
     /// Read on every decision, so `defaults write` applies without a relaunch.
     var settleSeconds: TimeInterval { prefs.settleSeconds }
 
@@ -132,11 +139,7 @@ public final class AudioMonitor {
             logger.info("Neither the preferred nor the fallback device is connected")
             return
         }
-        if audio.setInputDevice(name: target) {
-            currentDevice = target
-        } else {
-            logger.error("Failed to set input device to '\(target, privacy: .public)'")
-        }
+        switchInput(to: target)
     }
 
     /// Saves the fallback device, or clears it when `name` is empty, and
@@ -146,11 +149,26 @@ public final class AudioMonitor {
         logger.info("Fallback device set to '\(name, privacy: .public)'")
         guard !name.isEmpty, protectedDevice(among: audio.listInputDevices()) == name,
               audio.currentInputDevice()?.name != name else { return }
-        if audio.setInputDevice(name: name) {
-            currentDevice = name
-        } else {
+        switchInput(to: name)
+    }
+
+    /// Switches the input outside a CoreAudio callback. CoreAudio can apply
+    /// the switch after this returns, so an unapplied switch is recorded in
+    /// `pendingSwitch`. Until it lands, a callback that still reports the
+    /// previous device is reverted instead of saved as the user's choice.
+    @discardableResult
+    private func switchInput(to name: String) -> Bool {
+        guard audio.setInputDevice(name: name) else {
             logger.error("Failed to set input device to '\(name, privacy: .public)'")
+            return false
         }
+        if audio.currentInputDevice()?.name == name {
+            pendingSwitch = nil
+        } else {
+            pendingSwitch = (name, CFAbsoluteTimeGetCurrent())
+        }
+        currentDevice = name
+        return true
     }
 
     public func setMode(_ newMode: String) {
@@ -176,6 +194,9 @@ public final class AudioMonitor {
         }
 
         lastDeviceListChange = CFAbsoluteTimeGetCurrent()
+        if let pending = pendingSwitch, !newDevices.contains(where: { $0.name == pending.name }) {
+            pendingSwitch = nil
+        }
 
         // Listed devices count as known from here on. A takeover within
         // settleSeconds of this change is still reverted as system noise, and
@@ -227,6 +248,11 @@ public final class AudioMonitor {
 
     func handleDefaultInputChanged() {
         guard let newDefault = audio.currentInputDevice() else { return }
+        if let pending = pendingSwitch,
+           newDefault.name == pending.name
+            || CFAbsoluteTimeGetCurrent() - pending.requestedAt >= Self.pendingSwitchTimeout {
+            pendingSwitch = nil
+        }
         guard newDefault.name != currentDevice else {
             // Same name under a new ID: the device was reconnected or recreated
             if followCurrentDevice() { debouncedBroadcastStatus() }
@@ -271,8 +297,9 @@ public final class AudioMonitor {
 
         let isSettled = CFAbsoluteTimeGetCurrent() - lastDeviceListChange >= settleSeconds
 
-        if isSettled && !isNew {
-            // Known device, devices settled - user switch via System Settings.
+        if isSettled && !isNew && pendingSwitch == nil {
+            // Known device, devices settled, and no switch of MicGuard's own
+            // still pending - user switch via System Settings.
             // While the preferred device is offline, the choice replaces the
             // fallback, so the preferred device still wins when it reconnects.
             let preferredOffline = !preferredDevice.isEmpty
@@ -313,8 +340,7 @@ public final class AudioMonitor {
     func enforcePreferredOnStartup() {
         guard let target = protectedDevice(among: inputDevices),
               currentDevice != target else { return }
-        if audio.setInputDevice(name: target) {
-            currentDevice = target
+        if switchInput(to: target) {
             logger.info("Startup: enforced '\(target, privacy: .public)'")
         }
     }
@@ -330,12 +356,7 @@ public final class AudioMonitor {
         }
         guard current.name != target else { return false }
         logger.info("Manual mode: enforcing '\(target, privacy: .public)' (was '\(current.name, privacy: .public)')")
-        if audio.setInputDevice(name: target) {
-            currentDevice = target
-            return true
-        }
-        logger.error("Failed to set input device to '\(target, privacy: .public)'")
-        return false
+        return switchInput(to: target)
     }
 
     /// Revert to the protected device after a new device took over.
