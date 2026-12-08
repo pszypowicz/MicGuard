@@ -1,0 +1,68 @@
+import CoreAudio
+import Testing
+
+@testable import MicGuardCore
+
+let speakers: (id: AudioDeviceID, name: String) = (id: 10, name: "MacBook Pro Speakers")
+let airpodsOutput: (id: AudioDeviceID, name: String) = (id: 11, name: "AirPods Pro 3")
+
+@Suite("Output Device")
+struct OutputDeviceTests {
+
+    @Test("Default output changes → current output follows it")
+    func outputFollowsDefault() {
+        let (monitor, mockAudio, _) = makeMonitor()
+        mockAudio.currentOutput = speakers
+        monitor.handleDefaultOutputChanged()
+        #expect(monitor.currentOutput == "MacBook Pro Speakers")
+
+        mockAudio.currentOutput = airpodsOutput
+        monitor.handleDefaultOutputChanged()
+        #expect(monitor.currentOutput == "AirPods Pro 3")
+    }
+
+    @Test("No output device → current output is empty")
+    func noOutputDevice() {
+        let (monitor, mockAudio, _) = makeMonitor()
+        mockAudio.currentOutput = speakers
+        monitor.handleDefaultOutputChanged()
+
+        mockAudio.currentOutput = nil
+        monitor.handleDefaultOutputChanged()
+
+        #expect(monitor.currentOutput == "")
+    }
+
+    @Test("Output change leaves the input and preferences alone")
+    func outputChangeIsIndependent() {
+        let (monitor, mockAudio, prefs) = makeMonitor(
+            preferred: "USB Microphone",
+            fallback: "MacBook Pro Microphone",
+            current: usbMic,
+            devices: [macbook, usbMic]
+        )
+
+        mockAudio.currentOutput = airpodsOutput
+        monitor.handleDefaultOutputChanged()
+
+        #expect(mockAudio.setInputDeviceCalls.isEmpty)
+        #expect(monitor.currentDevice == "USB Microphone")
+        #expect(prefs.preferredDevice == "USB Microphone")
+        #expect(prefs.fallbackDevice == "MacBook Pro Microphone")
+    }
+
+    @Test("Output change posts no status broadcast")
+    func outputChangeDoesNotBroadcast() async throws {
+        let status = StatusRecorder()
+        let (monitor, mockAudio, _) = makeMonitor(current: usbMic, devices: [macbook, usbMic], status: status)
+        // Let the broadcast that makeMonitor schedules go out first
+        try await Task.sleep(for: .milliseconds(200))
+        let before = status.posts.count
+
+        mockAudio.currentOutput = airpodsOutput
+        monitor.handleDefaultOutputChanged()
+        try await Task.sleep(for: .milliseconds(300))
+
+        #expect(status.posts.count == before)
+    }
+}

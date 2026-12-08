@@ -4,6 +4,7 @@ public protocol AudioDeviceProviding {
     func listInputDevices() -> [(id: AudioDeviceID, name: String)]
     func currentInputDevice() -> (id: AudioDeviceID, name: String)?
     func setInputDevice(name: String) -> Bool
+    func currentOutputDevice() -> (id: AudioDeviceID, name: String)?
     /// Input volume scalar, 0...1.
     func inputVolume(for deviceID: AudioDeviceID) -> Float32?
     func isInputMuted(for deviceID: AudioDeviceID) -> Bool?

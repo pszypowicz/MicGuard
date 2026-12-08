@@ -47,6 +47,7 @@ Everything is configured in the Settings window, opened from the menu bar icon. 
 
 - **Menubar app** - runs silently in the background with a shield+mic icon (hideable in Settings)
 - **Auto-revert** - reverts unwanted input device switches caused by Bluetooth connections
+- **Current devices** - Settings shows which input and output device macOS is using, so you can see at a glance that AirPods play sound while another mic records
 - **Self-contained** - no config files, no CLI; settings live in macOS defaults
 - **Languages** - English and Polish, following the language order in System Settings
 

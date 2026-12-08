@@ -29,6 +29,9 @@ public final class AudioMonitor {
         }
     }
     public var inputDevices: [(id: AudioDeviceID, name: String)] = []
+    /// Name of the current output device; empty when there is none. Shown in
+    /// Settings, and independent of input switching.
+    public var currentOutput: String = ""
 
     var previousDeviceIDs: Set<AudioDeviceID> = []
     /// Start of the settle period: the last device list change, or the last
@@ -106,6 +109,21 @@ public final class AudioMonitor {
             logger.error("Failed to register device list listener (status: \(error.status, privacy: .public))")
         }
 
+        // Watch default output changes, for display only
+        do {
+            systemListeners.append(try PropertyListener(
+                AudioDevices.systemObject,
+                AudioDevices.globalAddress(kAudioHardwarePropertyDefaultOutputDevice)
+            ) { [weak self] in
+                logger.debug("[CoreAudio] DEFAULT_OUTPUT_CHANGED")
+                Task { @MainActor in
+                    self?.handleDefaultOutputChanged()
+                }
+            })
+        } catch {
+            logger.error("Failed to register default output listener (status: \(error.status, privacy: .public))")
+        }
+
         // Initialize state and enforce on launch
         inputDevices = audio.listInputDevices()
         previousDeviceIDs = Set(inputDevices.map(\.id))
@@ -113,6 +131,7 @@ public final class AudioMonitor {
             currentDevice = device.name
         }
         _ = readPreference()
+        handleDefaultOutputChanged()
 
         enforcePreferredOnStartup()
 
@@ -234,6 +253,10 @@ public final class AudioMonitor {
            switchInput(to: target) {
             logger.info("Switched to '\(target, privacy: .public)' after a device change")
         }
+    }
+
+    func handleDefaultOutputChanged() {
+        currentOutput = audio.currentOutputDevice()?.name ?? ""
     }
 
     /// The device MicGuard keeps as the input: the preferred device when it is

@@ -35,6 +35,18 @@ private struct InfoDot: View {
     }
 }
 
+/// Gives every row icon the same width, so row titles line up whatever the
+/// width of the symbol.
+private struct FixedIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon
+                .frame(width: 20)
+            configuration.title
+        }
+    }
+}
+
 /// The Settings window content. Microphone settings bind straight to the
 /// AudioMonitor (which persists them to the defaults domain); the login item
 /// has no change notification, so its state is re-read whenever the app
@@ -47,6 +59,46 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Picker(selection: preferredDeviceBinding) {
+                    deviceOptions(displayDevices(keeping: monitor.preferredDevice))
+                } label: {
+                    Label("Preferred", systemImage: "mic")
+                }
+                Picker(selection: fallbackDeviceBinding) {
+                    Text("None").tag("")
+                    deviceOptions(displayDevices(keeping: fallbackSelection, excluding: monitor.preferredDevice))
+                } label: {
+                    HStack(spacing: 4) {
+                        Label("Fallback", systemImage: "lifepreserver")
+                        InfoDot("Used while the preferred microphone is disconnected. MicGuard switches back when it reconnects. In Auto Mode, a switch you make in System Settings during that time replaces this choice.")
+                    }
+                }
+                Toggle(isOn: autoModeBinding) {
+                    HStack(spacing: 4) {
+                        Label("Auto Mode", systemImage: "wand.and.stars")
+                        InfoDot("Protects the preferred microphone during device connect and disconnect, and treats switches you make in System Settings as intentional. Turn it off to revert every switch, including your own.")
+                    }
+                }
+            } header: {
+                Text("Microphone")
+            }
+
+            Section {
+                LabeledContent {
+                    monitor.currentDevice.isEmpty ? Text("None") : Text(verbatim: monitor.currentDevice)
+                } label: {
+                    Label("Current Input", systemImage: "waveform")
+                }
+                LabeledContent {
+                    monitor.currentOutput.isEmpty ? Text("None") : Text(verbatim: monitor.currentOutput)
+                } label: {
+                    Label("Current Output", systemImage: "speaker.wave.2")
+                }
+            } header: {
+                Text("Sound")
+            }
+
             Section {
                 Toggle(isOn: launchAtLoginBinding) {
                     Label("Launch at Login", systemImage: "power")
@@ -66,38 +118,11 @@ struct SettingsView: View {
                         InfoDot("With the icon hidden, open MicGuard again to get back here.")
                     }
                 }
-            }
-
-            Section {
-                Toggle(isOn: autoModeBinding) {
-                    HStack(spacing: 4) {
-                        Label("Auto Mode", systemImage: "wand.and.stars")
-                        InfoDot("Protects the preferred microphone during device connect and disconnect, and treats switches you make in System Settings as intentional. Turn it off to revert every switch, including your own.")
-                    }
-                }
-                Picker(selection: preferredDeviceBinding) {
-                    deviceOptions(displayDevices(keeping: monitor.preferredDevice))
-                } label: {
-                    Label("Preferred", systemImage: "mic")
-                }
-                Picker(selection: fallbackDeviceBinding) {
-                    Text("None").tag("")
-                    deviceOptions(displayDevices(keeping: fallbackSelection, excluding: monitor.preferredDevice))
-                } label: {
-                    HStack(spacing: 4) {
-                        Label("Fallback", systemImage: "lifepreserver")
-                        InfoDot("Used while the preferred microphone is disconnected. MicGuard switches back when it reconnects. In Auto Mode, a switch you make in System Settings during that time replaces this choice.")
-                    }
-                }
-                LabeledContent {
-                    monitor.currentDevice.isEmpty ? Text("None") : Text(verbatim: monitor.currentDevice)
-                } label: {
-                    Label("Current Input", systemImage: "waveform")
-                }
             } header: {
-                Text("Microphone")
+                Text("General")
             }
         }
+        .labelStyle(FixedIconLabelStyle())
         .formStyle(.grouped)
         .frame(width: 420)
         .fixedSize()

@@ -16,6 +16,10 @@ public struct LiveAudioDevices: AudioDeviceProviding {
         AudioDevices.setInputDevice(name: name)
     }
 
+    public func currentOutputDevice() -> (id: AudioDeviceID, name: String)? {
+        AudioDevices.currentOutputDevice()
+    }
+
     public func inputVolume(for deviceID: AudioDeviceID) -> Float32? {
         AudioDevices.inputVolume(for: deviceID)
     }

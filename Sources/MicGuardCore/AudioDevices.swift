@@ -19,6 +19,13 @@ public enum AudioDevices {
         return (id: deviceID, name: name)
     }
 
+    public static func currentOutputDevice() -> (id: AudioDeviceID, name: String)? {
+        guard let deviceID = readValue(
+            systemObject, globalAddress(kAudioHardwarePropertyDefaultOutputDevice), as: AudioDeviceID.self
+        ), let name = deviceName(deviceID) else { return nil }
+        return (id: deviceID, name: name)
+    }
+
     public static func setInputDevice(name: String) -> Bool {
         guard let device = listInputDevices().first(where: { $0.name == name }) else {
             return false
