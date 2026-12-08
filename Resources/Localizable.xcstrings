@@ -68,12 +68,32 @@
         }
       }
     },
+    "Current Output" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bieżące wyjście"
+          }
+        }
+      }
+    },
     "Fallback" : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapasowy"
+          }
+        }
+      }
+    },
+    "General" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogólne"
           }
         }
       }
@@ -184,6 +204,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pokazuj ikonę na pasku menu"
+          }
+        }
+      }
+    },
+    "Sound" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dźwięk"
           }
         }
       }

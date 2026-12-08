@@ -4,6 +4,7 @@ import CoreAudio
 final class MockAudioDevices: AudioDeviceProviding {
     var devices: [(id: AudioDeviceID, name: String)] = []
     var currentDefault: (id: AudioDeviceID, name: String)?
+    var currentOutput: (id: AudioDeviceID, name: String)?
     var setInputDeviceResult: Bool = true
     /// False models CoreAudio applying the new default after the call returns.
     var setInputDeviceAppliesImmediately = true
@@ -19,6 +20,7 @@ final class MockAudioDevices: AudioDeviceProviding {
 
     func listInputDevices() -> [(id: AudioDeviceID, name: String)] { devices }
     func currentInputDevice() -> (id: AudioDeviceID, name: String)? { currentDefault }
+    func currentOutputDevice() -> (id: AudioDeviceID, name: String)? { currentOutput }
 
     func setInputDevice(name: String) -> Bool {
         setInputDeviceCalls.append(name)
