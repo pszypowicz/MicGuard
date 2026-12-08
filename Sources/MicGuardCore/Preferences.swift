@@ -3,6 +3,7 @@ public import Foundation
 /// UserDefaults-backed persistence for MicGuard's settings.
 public struct Preferences {
     public static let preferredDeviceKey = "preferredDevice"
+    public static let fallbackDeviceKey = "fallbackDevice"
     public static let modeKey = "mode"
     public static let settleSecondsKey = "settleSeconds"
     public static let showMenuBarIconKey = "showMenuBarIcon"
@@ -21,6 +22,13 @@ public struct Preferences {
     public var preferredDevice: String {
         get { defaults.string(forKey: Self.preferredDeviceKey) ?? "" }
         nonmutating set { defaults.set(newValue, forKey: Self.preferredDeviceKey) }
+    }
+
+    /// Exact name of the input device MicGuard protects while the preferred
+    /// device is disconnected; empty when there is none.
+    public var fallbackDevice: String {
+        get { defaults.string(forKey: Self.fallbackDeviceKey) ?? "" }
+        nonmutating set { defaults.set(newValue, forKey: Self.fallbackDeviceKey) }
     }
 
     /// "auto" or "manual"; anything else reads as "auto".

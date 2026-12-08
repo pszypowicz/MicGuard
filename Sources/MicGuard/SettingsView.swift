@@ -72,16 +72,22 @@ struct SettingsView: View {
                 Toggle(isOn: autoModeBinding) {
                     HStack(spacing: 4) {
                         Label("Auto Mode", systemImage: "wand.and.stars")
-                        InfoDot("Protects the preferred microphone during device connect and disconnect, and treats switches you make in System Settings as intentional. Turn it off to lock the input to one device.")
+                        InfoDot("Protects the preferred microphone during device connect and disconnect, and treats switches you make in System Settings as intentional. Turn it off to revert every switch, including your own.")
                     }
                 }
                 Picker(selection: preferredDeviceBinding) {
-                    ForEach(devices, id: \.name) { device in
-                        (device.available ? Text(verbatim: device.name) : Text("\(device.name) (offline)"))
-                            .tag(device.name)
-                    }
+                    deviceOptions(displayDevices(keeping: monitor.preferredDevice))
                 } label: {
-                    Label("Microphone", systemImage: "mic")
+                    Label("Preferred", systemImage: "mic")
+                }
+                Picker(selection: fallbackDeviceBinding) {
+                    Text("None").tag("")
+                    deviceOptions(displayDevices(keeping: fallbackSelection, excluding: monitor.preferredDevice))
+                } label: {
+                    HStack(spacing: 4) {
+                        Label("Fallback", systemImage: "lifepreserver")
+                        InfoDot("Used while the preferred microphone is disconnected. MicGuard switches back when it reconnects. In Auto Mode, a switch you make in System Settings during that time replaces this choice.")
+                    }
                 }
                 LabeledContent {
                     monitor.currentDevice.isEmpty ? Text("None") : Text(verbatim: monitor.currentDevice)
@@ -124,21 +130,39 @@ struct SettingsView: View {
         )
     }
 
+    // A fallback equal to the preferred device has no effect, so it shows as None.
+    private var fallbackSelection: String {
+        monitor.fallbackDevice == monitor.preferredDevice ? "" : monitor.fallbackDevice
+    }
+
+    private var fallbackDeviceBinding: Binding<String> {
+        Binding(
+            get: { fallbackSelection },
+            set: { monitor.setFallbackDevice(name: $0) }
+        )
+    }
+
     private struct DisplayDevice {
         let name: String
         let available: Bool
     }
 
-    // A disconnected preferred device stays listed as "(offline)" so the
-    // picker's selection remains valid until it reconnects.
-    private var devices: [DisplayDevice] {
+    // A disconnected selection stays listed as "(offline)" so the picker's
+    // selection remains valid until it reconnects.
+    private func displayDevices(keeping selection: String, excluding excluded: String = "") -> [DisplayDevice] {
         var list = monitor.inputDevices.map { DisplayDevice(name: $0.name, available: true) }
-        if !monitor.preferredDevice.isEmpty,
-           !list.contains(where: { $0.name == monitor.preferredDevice }) {
-            list.append(DisplayDevice(name: monitor.preferredDevice, available: false))
+        if !selection.isEmpty, !list.contains(where: { $0.name == selection }) {
+            list.append(DisplayDevice(name: selection, available: false))
         }
-        return list.sorted {
+        return list.filter { $0.name != excluded }.sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    private func deviceOptions(_ devices: [DisplayDevice]) -> some View {
+        ForEach(devices, id: \.name) { device in
+            (device.available ? Text(verbatim: device.name) : Text("\(device.name) (offline)"))
+                .tag(device.name)
         }
     }
 

@@ -59,5 +59,5 @@ false|true` applies via KVO without relaunch.
   register the `.build` path as the login item. The installed app's
   registration also makes `SMAppService.mainApp.status` readings from the
   dev bundle unreliable.
-- Restore `mode`/`preferredDevice` if your UI clicks changed them; the app
+- Restore `mode`/`preferredDevice`/`fallbackDevice` if your UI clicks changed them; the app
   writes them through to defaults immediately.

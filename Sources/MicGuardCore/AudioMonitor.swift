@@ -15,6 +15,11 @@ public final class AudioMonitor {
     public var preferredDevice: String {
         didSet { prefs.preferredDevice = preferredDevice }
     }
+    /// The input device MicGuard protects while the preferred device is
+    /// disconnected; empty when there is none. Persisted across launches.
+    public var fallbackDevice: String {
+        didSet { prefs.fallbackDevice = fallbackDevice }
+    }
     /// Name of the current input device; empty when there is none.
     public var currentDevice: String = "" {
         didSet {
@@ -55,6 +60,7 @@ public final class AudioMonitor {
         self.postStatus = postStatus
         self.mode = prefs.mode
         self.preferredDevice = prefs.preferredDevice
+        self.fallbackDevice = prefs.fallbackDevice
     }
 
     public func start() {
@@ -117,10 +123,30 @@ public final class AudioMonitor {
         return ""
     }
 
+    /// Saves the preferred device and switches to it, or to the fallback
+    /// device while the preferred one is offline.
     public func setPreferredDevice(name: String) {
         preferredDevice = name
+        logger.info("Preferred device set to '\(name, privacy: .public)'")
+        guard let target = protectedDevice(among: audio.listInputDevices()) else {
+            logger.info("Neither the preferred nor the fallback device is connected")
+            return
+        }
+        if audio.setInputDevice(name: target) {
+            currentDevice = target
+        } else {
+            logger.error("Failed to set input device to '\(target, privacy: .public)'")
+        }
+    }
+
+    /// Saves the fallback device, or clears it when `name` is empty, and
+    /// switches to it if the preferred device is offline.
+    public func setFallbackDevice(name: String) {
+        fallbackDevice = name
+        logger.info("Fallback device set to '\(name, privacy: .public)'")
+        guard !name.isEmpty, protectedDevice(among: audio.listInputDevices()) == name,
+              audio.currentInputDevice()?.name != name else { return }
         if audio.setInputDevice(name: name) {
-            logger.info("Preferred device set to '\(name, privacy: .public)'")
             currentDevice = name
         } else {
             logger.error("Failed to set input device to '\(name, privacy: .public)'")
@@ -157,7 +183,8 @@ public final class AudioMonitor {
         previousDeviceIDs = newIDs
         inputDevices = newDevices
 
-        if !newDevices.contains(where: { $0.name == currentDevice }) {
+        let currentLeft = !newDevices.contains(where: { $0.name == currentDevice })
+        if currentLeft {
             // Current device disconnected: settle on whatever macOS picked
             if let device = audio.currentInputDevice() {
                 logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - falling back to '\(device.name, privacy: .public)'")
@@ -172,17 +199,29 @@ public final class AudioMonitor {
             debouncedBroadcastStatus()
         }
 
-        // The preferred device is back but macOS kept another default, so no
-        // DEFAULT_INPUT_CHANGED follows. Switch back here.
-        let preferred = preferredDevice
-        if !preferred.isEmpty, addedNames.contains(preferred),
-           audio.currentInputDevice()?.name != preferred {
-            if audio.setInputDevice(name: preferred) {
-                logger.info("Preferred device '\(preferred, privacy: .public)' reconnected - switching back")
-                currentDevice = preferred
+        // The protected device just connected while macOS kept another
+        // default, so no DEFAULT_INPUT_CHANGED follows. Or the current device
+        // left with the preferred one offline, and the device macOS picked
+        // was accepted above. Either way, nothing else switches to the
+        // protected device.
+        if let target = protectedDevice(among: newDevices),
+           addedNames.contains(target) || (currentLeft && target != preferredDevice),
+           audio.currentInputDevice()?.name != target {
+            if audio.setInputDevice(name: target) {
+                logger.info("Switching to '\(target, privacy: .public)' after a device change")
+                currentDevice = target
             } else {
-                logger.error("Failed to set input device to '\(preferred, privacy: .public)'")
+                logger.error("Failed to set input device to '\(target, privacy: .public)'")
             }
+        }
+    }
+
+    /// The device MicGuard keeps as the input: the preferred device when it is
+    /// in `devices`, otherwise the fallback device when that is. Nil when
+    /// neither is.
+    func protectedDevice(among devices: [(id: AudioDeviceID, name: String)]) -> String? {
+        [preferredDevice, fallbackDevice].first { name in
+            !name.isEmpty && devices.contains { $0.name == name }
         }
     }
 
@@ -208,13 +247,13 @@ public final class AudioMonitor {
         }
 
         guard mode == "auto" else {
-            // Manual mode: any switch away from a connected preferred device is reverted.
-            let preferred = readPreference()
-            if newDefault.name != preferred && !preferred.isEmpty
-                && inputDevices.contains(where: { $0.name == preferred }) {
-                logger.info("Manual mode: reverting to '\(preferred, privacy: .public)' (was '\(newDefault.name, privacy: .public)')")
-                if audio.setInputDevice(name: preferred) {
-                    currentDevice = preferred
+            // Manual mode: any switch away from the connected protected device is reverted.
+            _ = readPreference()
+            if let target = protectedDevice(among: audio.listInputDevices()),
+               newDefault.name != target {
+                logger.info("Manual mode: reverting to '\(target, privacy: .public)' (was '\(newDefault.name, privacy: .public)')")
+                if audio.setInputDevice(name: target) {
+                    currentDevice = target
                     return
                 }
             }
@@ -233,22 +272,35 @@ public final class AudioMonitor {
         let isSettled = CFAbsoluteTimeGetCurrent() - lastDeviceListChange >= settleSeconds
 
         if isSettled && !isNew {
-            // Known device, devices settled - user switch via System Settings
-            logger.info("User-initiated switch to '\(newDefault.name, privacy: .public)' - saving as preferred")
-            preferredDevice = newDefault.name
+            // Known device, devices settled - user switch via System Settings.
+            // While the preferred device is offline, the choice replaces the
+            // fallback, so the preferred device still wins when it reconnects.
+            let preferredOffline = !preferredDevice.isEmpty
+                && !audio.listInputDevices().contains { $0.name == preferredDevice }
+            let hasFallback = !fallbackDevice.isEmpty && fallbackDevice != preferredDevice
+            if preferredOffline && hasFallback {
+                logger.info("User-initiated switch to '\(newDefault.name, privacy: .public)' while preferred is offline - saving as fallback")
+                fallbackDevice = newDefault.name
+            } else {
+                logger.info("User-initiated switch to '\(newDefault.name, privacy: .public)' - saving as preferred")
+                preferredDevice = newDefault.name
+            }
             currentDevice = newDefault.name
         } else {
-            // New device OR within settle period - protect preferred
+            // New device OR within settle period - protect preferred, or the
+            // fallback while preferred is offline
             let preferred = readPreference()
-            if preferred == newDefault.name || preferred.isEmpty {
-                logger.debug("Preferred device '\(newDefault.name, privacy: .public)' reconnected")
+            let target = protectedDevice(among: audio.listInputDevices())
+            if target == newDefault.name || preferred.isEmpty {
+                logger.debug("Protected device '\(newDefault.name, privacy: .public)' became the default")
                 currentDevice = newDefault.name
             } else {
+                let protected = target ?? preferred
                 if isNew {
-                    logger.info("Protecting preferred '\(preferred, privacy: .public)' - reverting from '\(newDefault.name, privacy: .public)' (new device)")
+                    logger.info("Protecting '\(protected, privacy: .public)' - reverting from '\(newDefault.name, privacy: .public)' (new device)")
                 } else {
                     let settleLeft = settleSeconds - (CFAbsoluteTimeGetCurrent() - lastDeviceListChange)
-                    logger.info("Protecting preferred '\(preferred, privacy: .public)' - reverting from '\(newDefault.name, privacy: .public)' (settle: \(settleLeft, format: .fixed(precision: 1), privacy: .public)s left)")
+                    logger.info("Protecting '\(protected, privacy: .public)' - reverting from '\(newDefault.name, privacy: .public)' (settle: \(settleLeft, format: .fixed(precision: 1), privacy: .public)s left)")
                 }
                 revertHijack()
                 // Extend settle period - a revert means devices aren't stable yet
@@ -257,50 +309,50 @@ public final class AudioMonitor {
         }
     }
 
-    /// Enforce preferred device on startup (both auto and manual modes).
+    /// Enforce the protected device on startup (both auto and manual modes).
     func enforcePreferredOnStartup() {
-        guard !preferredDevice.isEmpty, currentDevice != preferredDevice,
-              inputDevices.contains(where: { $0.name == preferredDevice }) else { return }
-        if audio.setInputDevice(name: preferredDevice) {
-            currentDevice = preferredDevice
-            logger.info("Startup: enforced preferred device '\(self.preferredDevice, privacy: .public)'")
+        guard let target = protectedDevice(among: inputDevices),
+              currentDevice != target else { return }
+        if audio.setInputDevice(name: target) {
+            currentDevice = target
+            logger.info("Startup: enforced '\(target, privacy: .public)'")
         }
     }
 
-    /// Enforce preferred device in manual mode. Returns true if device was changed.
+    /// Enforce the protected device in manual mode. Returns true if device was changed.
     @discardableResult
     func enforceManual() -> Bool {
         let preferred = readPreference()
         guard !preferred.isEmpty, let current = audio.currentInputDevice() else { return false }
-        if current.name != preferred {
-            guard inputDevices.contains(where: { $0.name == preferred }) else {
-                logger.info("Preferred device '\(preferred, privacy: .public)' is not connected - staying on '\(current.name, privacy: .public)'")
-                return false
-            }
-            logger.info("Manual mode: enforcing '\(preferred, privacy: .public)' (was '\(current.name, privacy: .public)')")
-            if audio.setInputDevice(name: preferred) {
-                currentDevice = preferred
-                return true
-            }
-            logger.error("Failed to set input device to '\(preferred, privacy: .public)'")
+        guard let target = protectedDevice(among: audio.listInputDevices()) else {
+            logger.info("No protected device connected - staying on '\(current.name, privacy: .public)'")
+            return false
         }
+        guard current.name != target else { return false }
+        logger.info("Manual mode: enforcing '\(target, privacy: .public)' (was '\(current.name, privacy: .public)')")
+        if audio.setInputDevice(name: target) {
+            currentDevice = target
+            return true
+        }
+        logger.error("Failed to set input device to '\(target, privacy: .public)'")
         return false
     }
 
-    /// Revert to the preferred device after a new device took over.
+    /// Revert to the protected device after a new device took over.
     func revertHijack() {
-        let preferred = readPreference()
-        guard !preferred.isEmpty,
-              inputDevices.contains(where: { $0.name == preferred }),
-              audio.setInputDevice(name: preferred) else {
-            if let device = audio.currentInputDevice() {
-                logger.info("Preferred device '\(preferred, privacy: .public)' not connected - staying on '\(device.name, privacy: .public)'")
-                currentDevice = device.name
+        _ = readPreference()
+        if let target = protectedDevice(among: audio.listInputDevices()) {
+            if audio.setInputDevice(name: target) {
+                logger.info("Reverting to '\(target, privacy: .public)'")
+                currentDevice = target
+                return
             }
-            return
+            logger.error("Failed to set input device to '\(target, privacy: .public)'")
         }
-        logger.info("Reverting to preferred '\(preferred, privacy: .public)'")
-        currentDevice = preferred
+        if let device = audio.currentInputDevice() {
+            logger.info("Staying on '\(device.name, privacy: .public)'")
+            currentDevice = device.name
+        }
     }
 
     // MARK: - Status Broadcast

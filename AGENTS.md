@@ -44,7 +44,7 @@ MicGuard is a macOS menu bar app that keeps the default input device on a prefer
 
 MicGuard follows semantic versioning, as the README's Compatibility section states. Within 1.x, these stay compatible:
 
-- The `cz.szypowi.micguard` defaults domain, its keys (`preferredDevice`, `mode`, `settleSeconds`, `showMenuBarIcon`), and their documented values.
+- The `cz.szypowi.micguard` defaults domain, its keys (`preferredDevice`, `fallbackDevice`, `mode`, `settleSeconds`, `showMenuBarIcon`), and their documented values.
 - The `cz.szypowi.micguard.statusChanged` notification and its userInfo. `device` is the device name, or empty when there is no input device. `muted` is the string `"true"` or `"false"`.
 
 A change that breaks either of them needs a 2.0 release. A new key or a new userInfo field goes into a minor release. Log messages can change in any release.

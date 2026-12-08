@@ -68,6 +68,16 @@
         }
       }
     },
+    "Fallback" : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapasowy"
+          }
+        }
+      }
+    },
     "GitHub Repository" : {
       "localizations" : {
         "pl" : {
@@ -128,12 +138,22 @@
         }
       }
     },
-    "Protects the preferred microphone during device connect and disconnect, and treats switches you make in System Settings as intentional. Turn it off to lock the input to one device." : {
+    "Preferred" : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chroni preferowany mikrofon podczas podłączania i odłączania urządzeń, a zmiany wprowadzone w Ustawieniach systemowych traktuje jako zamierzone. Wyłącz, aby zablokować wejście na jednym urządzeniu."
+            "value" : "Preferowany"
+          }
+        }
+      }
+    },
+    "Protects the preferred microphone during device connect and disconnect, and treats switches you make in System Settings as intentional. Turn it off to revert every switch, including your own." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chroni preferowany mikrofon podczas podłączania i odłączania urządzeń, a zmiany wprowadzone w Ustawieniach systemowych traktuje jako zamierzone. Wyłącz, aby cofać każdą zmianę wejścia, również wprowadzoną przez Ciebie."
           }
         }
       }
@@ -174,6 +194,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wesprzyj ten projekt"
+          }
+        }
+      }
+    },
+    "Used while the preferred microphone is disconnected. MicGuard switches back when it reconnects. In Auto Mode, a switch you make in System Settings during that time replaces this choice." : {
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używany, gdy preferowany mikrofon jest odłączony. MicGuard wraca do niego po ponownym podłączeniu. W trybie automatycznym zmiana wprowadzona w tym czasie w Ustawieniach systemowych zastępuje ten wybór."
           }
         }
       }
