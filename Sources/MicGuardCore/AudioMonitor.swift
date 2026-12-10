@@ -28,7 +28,7 @@ public final class AudioMonitor {
             debouncedBroadcastStatus()
         }
     }
-    public var inputDevices: [(id: AudioDeviceID, name: String)] = []
+    public var inputDevices: [AudioDevice] = []
     /// Name of the current output device; empty when there is none. Shown in
     /// Settings, and independent of input switching.
     public var currentOutput: String = ""
@@ -178,7 +178,8 @@ public final class AudioMonitor {
     /// user's choice.
     @discardableResult
     private func switchInput(to name: String) -> Bool {
-        guard audio.setInputDevice(name: name) else {
+        guard let device = audio.listInputDevices().first(where: { $0.name == name }),
+              audio.setInputDevice(id: device.id) else {
             logger.error("Failed to set input device to '\(name, privacy: .public)'")
             return false
         }
@@ -262,7 +263,7 @@ public final class AudioMonitor {
     /// The device MicGuard keeps as the input: the preferred device when it is
     /// in `devices`, otherwise the fallback device when that is. Nil when
     /// neither is.
-    func protectedDevice(among devices: [(id: AudioDeviceID, name: String)]) -> String? {
+    func protectedDevice(among devices: [AudioDevice]) -> String? {
         [preferredDevice, fallbackDevice].first { name in
             !name.isEmpty && devices.contains { $0.name == name }
         }

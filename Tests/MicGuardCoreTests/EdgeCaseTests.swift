@@ -113,4 +113,10 @@ struct EdgeCaseTests {
         #expect(mockAudio.setInputDeviceCalls.contains("MacBook Pro Microphone"))
         #expect(monitor.currentDevice == "AirPods Pro 3")
     }
+
+    @Test func switchUsesTheListedDeviceID() {
+        let (monitor, mockAudio, _) = makeMonitor(devices: [macbook, usbMic])
+        monitor.setPreferredDevice(name: usbMic.name)
+        #expect(mockAudio.setInputDeviceIDs == [usbMic.id])
+    }
 }
