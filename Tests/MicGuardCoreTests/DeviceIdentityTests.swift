@@ -44,6 +44,27 @@ struct DeviceIdentityTests {
         #expect(mockAudio.observedDeviceIDs == [twinB.id])
     }
 
+    @Test("User switches to a muted twin → the broadcast reports the new twin's mute state")
+    func switchBetweenTwinsReportsNewMuteState() {
+        let status = StatusRecorder()
+        let (monitor, mockAudio, _) = makeMonitor(
+            preferred: twinA.name,
+            preferredUID: twinA.uid,
+            current: twinA,
+            devices: [twinA, twinB],
+            status: status
+        )
+        monitor.lastDeviceListChange = 0
+        mockAudio.muted[twinB.id] = true
+
+        mockAudio.currentDefault = twinB
+        monitor.handleDefaultInputChanged()
+        monitor.broadcastStatus()
+
+        #expect(status.posts.last == ["device": twinB.name, "muted": "true"])
+        #expect(mockAudio.observedDeviceIDs == [twinB.id])
+    }
+
     @Test("Manual mode, the other twin takes over → reverted")
     func manualRevertsTwinTakeover() {
         let (monitor, mockAudio, _) = makeMonitor(
@@ -184,6 +205,56 @@ struct DeviceIdentityTests {
         #expect(prefs.preferredDevice == airpods.name)
     }
 
+    @Test("Twins saved as preferred and fallback → each slot resolves to its own twin")
+    func connectedSlotsResolveToTheirTwins() {
+        let (monitor, _, _) = makeMonitor(
+            preferred: twinB.name,
+            preferredUID: twinB.uid,
+            fallback: twinA.name,
+            fallbackUID: twinA.uid,
+            current: twinB,
+            devices: [twinA, twinB]
+        )
+
+        #expect(monitor.connectedPreferred() == twinB)
+        #expect(monitor.connectedFallback() == twinA)
+    }
+
+    // MARK: - Refreshing saved UIDs
+
+    @Test("Name saved without a UID, the only namesake is saved as the other slot → no UID is taken from it")
+    func refreshSkipsUIDOfOtherSlot() {
+        let (monitor, _, prefs) = makeMonitor(
+            preferred: twinA.name,
+            preferredUID: "",
+            fallback: twinB.name,
+            fallbackUID: twinB.uid,
+            current: twinB,
+            devices: [macbook, twinB]
+        )
+
+        monitor.handleDeviceListChanged()
+
+        #expect(prefs.preferredDeviceUID == "")
+        #expect(prefs.fallbackDeviceUID == twinB.uid)
+    }
+
+    @Test("Name emptied with defaults write, UID left behind → the UID is cleared")
+    func refreshClearsUIDOfEmptyName() {
+        let (monitor, _, prefs) = makeMonitor(
+            preferred: "",
+            preferredUID: "stale-preferred",
+            fallback: "",
+            fallbackUID: "stale-fallback",
+            devices: [macbook]
+        )
+
+        monitor.handleDeviceListChanged()
+
+        #expect(prefs.preferredDeviceUID == "")
+        #expect(prefs.fallbackDeviceUID == "")
+    }
+
     // MARK: - Switch tracking
 
     @Test("Switch to one twin not applied yet, callback reports the other twin → still pending and retried")
@@ -201,6 +272,24 @@ struct DeviceIdentityTests {
 
         #expect(monitor.pendingSwitch?.device == twinA)
         #expect(mockAudio.setInputDeviceIDs == [twinA.id, twinA.id])
+    }
+
+    @Test("Switch to one twin not applied yet, that twin disconnects while the other stays → no longer pending")
+    func pendingTwinRemovedWhileNamesakeStays() {
+        let (monitor, mockAudio, _) = makeMonitor(
+            preferred: twinB.name,
+            preferredUID: twinB.uid,
+            current: twinB,
+            devices: [twinA, twinB, macbook]
+        )
+        mockAudio.setInputDeviceAppliesImmediately = false
+        monitor.setPreferredDevice(twinA)
+        #expect(monitor.pendingSwitch?.device == twinA)
+
+        mockAudio.devices = [twinB, macbook]
+        monitor.handleDeviceListChanged()
+
+        #expect(monitor.pendingSwitch == nil)
     }
 
     @Test("Current twin disconnects while the other twin stays → accepts the device macOS picked")
@@ -223,6 +312,113 @@ struct DeviceIdentityTests {
         #expect(mockAudio.setInputDeviceCalls.isEmpty)
     }
 
+    // MARK: - Current device
+
+    @Test("Current device renamed, default input callback → the new name is current and broadcast")
+    func renamedCurrentDeviceUpdatesName() async throws {
+        let status = StatusRecorder()
+        let (monitor, mockAudio, _) = makeMonitor(current: usbMic, devices: [macbook, usbMic], status: status)
+
+        let renamed = AudioDevice(id: usbMic.id, uid: usbMic.uid, name: "Renamed Mic")
+        mockAudio.devices = [macbook, renamed]
+        mockAudio.currentDefault = renamed
+        monitor.handleDefaultInputChanged()
+        try await Task.sleep(for: .milliseconds(300))
+
+        #expect(monitor.currentDevice == "Renamed Mic")
+        #expect(status.posts.last == ["device": "Renamed Mic", "muted": "false"])
+        withExtendedLifetime(monitor) {}
+    }
+
+    @Test("Current device renamed, device list callback → the new name is current")
+    func renamedCurrentDeviceUpdatesNameOnListChange() {
+        let (monitor, mockAudio, _) = makeMonitor(current: usbMic, devices: [macbook, usbMic])
+
+        let renamed = AudioDevice(id: usbMic.id, uid: usbMic.uid, name: "Renamed Mic")
+        mockAudio.devices = [macbook, renamed]
+        mockAudio.currentDefault = renamed
+        monitor.handleDeviceListChanged()
+
+        #expect(monitor.currentDevice == "Renamed Mic")
+        #expect(mockAudio.setInputDeviceCalls.isEmpty)
+    }
+
+    @Test("Current UID unread, a later callback reports it → the UID is kept and Manual mode reverts the other twin")
+    func currentUIDRecoversAfterFailedRead() {
+        let unread = AudioDevice(id: twinA.id, uid: "", name: twinA.name)
+        let (monitor, mockAudio, _) = makeMonitor(
+            mode: "manual",
+            preferred: twinA.name,
+            preferredUID: twinA.uid,
+            current: unread,
+            devices: [twinA, twinB]
+        )
+
+        mockAudio.currentDefault = twinA
+        monitor.handleDefaultInputChanged()
+
+        #expect(monitor.currentUID == twinA.uid)
+
+        mockAudio.currentDefault = twinB
+        monitor.handleDefaultInputChanged()
+
+        #expect(mockAudio.setInputDeviceIDs == [twinA.id])
+    }
+
+    @Test("Callback reports the current twin without its UID → the known UID is kept and Manual mode reverts the other twin")
+    func failedUIDReadKeepsKnownUID() {
+        let (monitor, mockAudio, _) = makeMonitor(
+            mode: "manual",
+            preferred: twinA.name,
+            preferredUID: twinA.uid,
+            current: twinA,
+            devices: [twinA, twinB]
+        )
+
+        mockAudio.currentDefault = AudioDevice(id: twinA.id, uid: "", name: twinA.name)
+        monitor.handleDefaultInputChanged()
+
+        #expect(monitor.currentUID == twinA.uid)
+
+        mockAudio.currentDefault = twinB
+        monitor.handleDefaultInputChanged()
+
+        #expect(mockAudio.setInputDeviceIDs == [twinA.id])
+    }
+
+    @Test("Current UID unread, device list callback with both twins listed → the live twin's UID is kept")
+    func listChangeRecoversUIDOfLiveTwin() {
+        let unread = AudioDevice(id: twinA.id, uid: "", name: twinA.name)
+        let (monitor, mockAudio, _) = makeMonitor(
+            preferred: twinA.name,
+            preferredUID: twinA.uid,
+            current: unread,
+            devices: [twinB, twinA]
+        )
+
+        mockAudio.currentDefault = twinA
+        monitor.handleDeviceListChanged()
+
+        #expect(monitor.currentUID == twinA.uid)
+    }
+
+    @Test("Switch to one twin not applied yet, device list callback → the target stays current and pending")
+    func listChangeKeepsPendingTarget() {
+        let (monitor, mockAudio, _) = makeMonitor(
+            preferred: twinB.name,
+            preferredUID: twinB.uid,
+            current: twinB,
+            devices: [twinA, twinB]
+        )
+        mockAudio.setInputDeviceAppliesImmediately = false
+
+        monitor.setPreferredDevice(twinA)
+        monitor.handleDeviceListChanged()
+
+        #expect(monitor.currentUID == twinA.uid)
+        #expect(monitor.pendingSwitch?.device == twinA)
+    }
+
     // MARK: - Devices without a UID
 
     @Test("Device without a UID → saved by name and matched by name")
@@ -239,17 +435,58 @@ struct DeviceIdentityTests {
         ))
     }
 
-    @Test("Fallback saved with the preferred device's UID → counts as no fallback")
-    func fallbackWithPreferredUIDIsIgnored() {
-        let (monitor, _, _) = makeMonitor(
-            preferred: usbMic.name,
-            preferredUID: usbMic.uid,
+    // MARK: - Fallback identity
+
+    /// `hasFallback` with twinA saved as the preferred device.
+    private func hasFallback(name: String, uid: String) -> Bool {
+        makeMonitor(
+            preferred: twinA.name,
+            preferredUID: twinA.uid,
+            fallback: name,
+            fallbackUID: uid,
+            current: twinA,
+            devices: [twinA, twinB]
+        ).monitor.hasFallback
+    }
+
+    @Test("Fallback with the preferred device's name and UID → counts as no fallback")
+    func fallbackSameNameAndUID() {
+        #expect(hasFallback(name: twinA.name, uid: twinA.uid) == false)
+    }
+
+    @Test("Fallback with the preferred device's name and no UID → counts as no fallback")
+    func fallbackSameNameWithoutUID() {
+        #expect(hasFallback(name: twinA.name, uid: "") == false)
+    }
+
+    @Test("Fallback is the other twin → counts as a fallback")
+    func fallbackOtherTwin() {
+        #expect(hasFallback(name: twinB.name, uid: twinB.uid) == true)
+    }
+
+    @Test("Fallback name edited with defaults write, the preferred device's UID left behind → counts as a fallback")
+    func fallbackOtherNameWithStaleUID() {
+        #expect(hasFallback(name: usbMic.name, uid: twinA.uid) == true)
+    }
+
+    @Test("Fallback name edited while the shared UID's device is away → a switch while preferred is offline replaces the fallback")
+    func staleSharedUIDStillLearnsFallback() {
+        let (monitor, mockAudio, prefs) = makeMonitor(
+            preferred: twinA.name,
+            preferredUID: twinA.uid,
             fallback: usbMic.name,
-            fallbackUID: usbMic.uid,
+            fallbackUID: twinA.uid,
             current: usbMic,
             devices: [macbook, usbMic]
         )
+        monitor.lastDeviceListChange = 0
 
-        #expect(monitor.hasFallback == false)
+        mockAudio.currentDefault = macbook
+        monitor.handleDefaultInputChanged()
+
+        #expect(prefs.fallbackDevice == macbook.name)
+        #expect(prefs.fallbackDeviceUID == macbook.uid)
+        #expect(prefs.preferredDevice == twinA.name)
+        #expect(prefs.preferredDeviceUID == twinA.uid)
     }
 }

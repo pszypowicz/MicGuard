@@ -47,13 +47,15 @@ public final class AudioMonitor {
     public var currentOutput: String = ""
 
     /// Whether a fallback device is saved that differs from the preferred
-    /// device. A fallback saved as the same device has no effect.
+    /// device. A fallback saved as the same device has no effect. The two
+    /// slots hold the same device when their names match and either UID is
+    /// empty or the UIDs match, because a saved UID counts only together
+    /// with its name.
     public var hasFallback: Bool {
         guard !fallbackDevice.isEmpty else { return false }
-        if !fallbackDeviceUID.isEmpty && !preferredDeviceUID.isEmpty {
-            return fallbackDeviceUID != preferredDeviceUID
-        }
-        return fallbackDevice != preferredDevice
+        guard fallbackDevice == preferredDevice else { return true }
+        return !fallbackDeviceUID.isEmpty && !preferredDeviceUID.isEmpty
+            && fallbackDeviceUID != preferredDeviceUID
     }
 
     var previousDeviceIDs: Set<AudioDeviceID> = []
@@ -336,11 +338,16 @@ public final class AudioMonitor {
         fallbackDeviceUID = device?.uid ?? ""
     }
 
-    /// Records `device` as the current input, or no input when nil. A new
-    /// name goes through `currentDevice`'s observer. Under the same name, a
-    /// new UID or ID moves the level listeners and schedules a broadcast here.
+    /// Records `device` as the current input, or no input when nil. A device
+    /// reported without a UID under the current name keeps `currentUID`,
+    /// because a UID read can fail. A new name goes through `currentDevice`'s
+    /// observer. Under the same name, a new UID or ID moves the level
+    /// listeners and schedules a broadcast here.
     private func setCurrent(_ device: AudioDevice?) {
-        let uid = device?.uid ?? ""
+        var uid = device?.uid ?? ""
+        if let device, uid.isEmpty, Self.isSame(device, name: currentDevice, uid: currentUID) {
+            uid = currentUID
+        }
         if currentUID != uid { currentUID = uid }
         let name = device?.name ?? ""
         if currentDevice != name {
@@ -348,6 +355,14 @@ public final class AudioMonitor {
         } else if followCurrentDevice() {
             debouncedBroadcastStatus()
         }
+    }
+
+    /// The device in `devices` that `currentDevice` and `currentUID` stand
+    /// for. When several match by name alone, the live default wins.
+    private func listedCurrentDevice(among devices: [AudioDevice]) -> AudioDevice? {
+        let matches = devices.filter { Self.isSame($0, name: currentDevice, uid: currentUID) }
+        let liveID = audio.currentInputDevice()?.id
+        return matches.first { $0.id == liveID } ?? matches.first
     }
 
     // MARK: - Device Change Detection
@@ -377,20 +392,21 @@ public final class AudioMonitor {
         inputDevices = newDevices
         refreshSavedDevices(among: newDevices)
 
-        let currentLeft = !newDevices.contains(where: { Self.isSame($0, name: currentDevice, uid: currentUID) })
-        if currentLeft {
+        let listedCurrent = listedCurrentDevice(among: newDevices)
+        let currentLeft = listedCurrent == nil
+        if let listedCurrent {
+            // The current device stays, possibly under a new ID or name, or
+            // with a UID that couldn't be read before. Taking it from the
+            // list keeps a switch CoreAudio hasn't applied yet as current.
+            setCurrent(listedCurrent)
+        } else if let device = audio.currentInputDevice() {
             // Current device disconnected: settle on whatever macOS picked
-            if let device = audio.currentInputDevice() {
-                logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - falling back to '\(device.name, privacy: .public)'")
-                previousDeviceIDs.insert(device.id)
-                setCurrent(device)
-            } else if !currentDevice.isEmpty {
-                logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - no input device left")
-                setCurrent(nil)
-            }
-        } else if followCurrentDevice() {
-            // The same device under a new ID: the device was recreated
-            debouncedBroadcastStatus()
+            logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - falling back to '\(device.name, privacy: .public)'")
+            previousDeviceIDs.insert(device.id)
+            setCurrent(device)
+        } else if !currentDevice.isEmpty {
+            logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - no input device left")
+            setCurrent(nil)
         }
 
         // The protected device just connected while macOS kept another
@@ -426,8 +442,9 @@ public final class AudioMonitor {
             pendingSwitch = nil
         }
         guard !Self.isSame(newDefault, name: currentDevice, uid: currentUID) else {
-            // The same device under a new ID: the device was reconnected or recreated
-            if followCurrentDevice() { debouncedBroadcastStatus() }
+            // The same device, possibly reconnected or recreated under a new
+            // ID, renamed, or with a UID that couldn't be read before
+            setCurrent(newDefault)
             return
         }
 
