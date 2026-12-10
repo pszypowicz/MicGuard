@@ -83,7 +83,9 @@ All settings live in macOS defaults under the `cz.szypowi.micguard` domain:
 | `settleSeconds`      | Seconds to wait before accepting a device switch as user-initiated (1-30, default: `2`)    |
 | `showMenuBarIcon`    | Show the menu bar icon (default: `true`); changes apply live                               |
 
-MicGuard fills in `preferredDeviceUID` and `fallbackDeviceUID` itself, so you do not need to set them. A UID counts only together with the name saved next to it. If you write a new name with `defaults write`, the name wins over the old UID. A device that gets a new name reads as disconnected until you pick it again in Settings. If the device with the saved UID is not connected, another device with the same name can stand in for it. A device saved as the fallback does not stand in for the preferred device, and the other way around. When more than one device can stand in, none of them does.
+MicGuard fills in `preferredDeviceUID` and `fallbackDeviceUID` itself, so you do not need to set them. A UID key stays empty until MicGuard has seen the device. A UID counts only together with the name saved next to it. If you write a new name with `defaults write`, the name wins over the old UID. A device that gets a new name reads as disconnected until you pick it again in Settings. If the device with the saved UID is not connected, another device with the same name can stand in for it. A device saved as the fallback does not stand in for the preferred device, and the other way around. If the saved UID is not connected and more than one device with that name can stand in, none of them does.
+
+A setting saved by name only has an empty UID, for example from an earlier version of MicGuard or from `defaults write`. For such a setting, MicGuard picks the current device among the devices with that name, or else the first one.
 
 ```bash
 defaults read cz.szypowi.micguard                          # inspect

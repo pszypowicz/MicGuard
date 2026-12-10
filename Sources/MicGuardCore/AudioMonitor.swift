@@ -339,13 +339,15 @@ public final class AudioMonitor {
     }
 
     /// Records `device` as the current input, or no input when nil. A device
-    /// reported without a UID under the current name keeps `currentUID`,
-    /// because a UID read can fail. A new name goes through `currentDevice`'s
-    /// observer. Under the same name, a new UID or ID moves the level
-    /// listeners and schedules a broadcast here.
+    /// reported without a UID keeps `currentUID` when it has the ID and name
+    /// of the device the level listeners watch, because a UID read can fail.
+    /// A new name goes through `currentDevice`'s observer. Under the same
+    /// name, a new UID or ID moves the level listeners and schedules a
+    /// broadcast here.
     private func setCurrent(_ device: AudioDevice?) {
         var uid = device?.uid ?? ""
-        if let device, uid.isEmpty, Self.isSame(device, name: currentDevice, uid: currentUID) {
+        if let device, uid.isEmpty, device.id == currentDeviceID,
+           Self.isSame(device, name: currentDevice, uid: currentUID) {
             uid = currentUID
         }
         if currentUID != uid { currentUID = uid }
@@ -358,9 +360,13 @@ public final class AudioMonitor {
     }
 
     /// The device in `devices` that `currentDevice` and `currentUID` stand
-    /// for. When several match by name alone, the live default wins.
+    /// for. With `currentUID` known, the device with that UID wins. With it
+    /// empty, several devices can match by name, and the live default wins.
     private func listedCurrentDevice(among devices: [AudioDevice]) -> AudioDevice? {
         let matches = devices.filter { Self.isSame($0, name: currentDevice, uid: currentUID) }
+        if !currentUID.isEmpty {
+            return matches.first { $0.uid == currentUID } ?? matches.first
+        }
         let liveID = audio.currentInputDevice()?.id
         return matches.first { $0.id == liveID } ?? matches.first
     }

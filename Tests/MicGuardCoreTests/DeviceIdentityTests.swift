@@ -239,6 +239,23 @@ struct DeviceIdentityTests {
         #expect(prefs.fallbackDeviceUID == twinB.uid)
     }
 
+    @Test("Fallback saved without a UID, the only namesake is the preferred device → no UID is taken from it")
+    func refreshSkipsPreferredUIDForFallback() {
+        let (monitor, _, prefs) = makeMonitor(
+            preferred: twinB.name,
+            preferredUID: twinB.uid,
+            fallback: twinB.name,
+            fallbackUID: "",
+            current: twinB,
+            devices: [macbook, twinB]
+        )
+
+        monitor.handleDeviceListChanged()
+
+        #expect(prefs.fallbackDeviceUID == "")
+        #expect(prefs.preferredDeviceUID == twinB.uid)
+    }
+
     @Test("Name emptied with defaults write, UID left behind → the UID is cleared")
     func refreshClearsUIDOfEmptyName() {
         let (monitor, _, prefs) = makeMonitor(
@@ -386,6 +403,28 @@ struct DeviceIdentityTests {
         #expect(mockAudio.setInputDeviceIDs == [twinA.id])
     }
 
+    @Test("User picks the other twin while its UID can't be read → the old twin's UID is dropped and Manual mode keeps the new twin")
+    func unreadUIDOfOtherTwinDropsKnownUID() {
+        let (monitor, mockAudio, _) = makeMonitor(
+            mode: "manual",
+            preferred: twinA.name,
+            preferredUID: "",
+            current: twinA,
+            devices: [twinA, twinB]
+        )
+
+        mockAudio.currentDefault = AudioDevice(id: twinB.id, uid: "", name: twinB.name)
+        monitor.handleDefaultInputChanged()
+
+        #expect(monitor.currentUID == "")
+
+        mockAudio.currentDefault = twinB
+        monitor.handleDefaultInputChanged()
+
+        #expect(monitor.currentUID == twinB.uid)
+        #expect(mockAudio.setInputDeviceIDs.isEmpty)
+    }
+
     @Test("Current UID unread, device list callback with both twins listed → the live twin's UID is kept")
     func listChangeRecoversUIDOfLiveTwin() {
         let unread = AudioDevice(id: twinA.id, uid: "", name: twinA.name)
@@ -397,6 +436,23 @@ struct DeviceIdentityTests {
         )
 
         mockAudio.currentDefault = twinA
+        monitor.handleDeviceListChanged()
+
+        #expect(monitor.currentUID == twinA.uid)
+    }
+
+    @Test("Device list callback lists the current twin by UID while a namesake without a UID is the live default → the current twin stays current")
+    func listChangePrefersExactUIDOverLiveNamesake() {
+        let (monitor, mockAudio, _) = makeMonitor(
+            preferred: twinA.name,
+            preferredUID: twinA.uid,
+            current: twinA,
+            devices: [twinA]
+        )
+
+        let namesake = AudioDevice(id: 20, uid: "", name: twinA.name)
+        mockAudio.devices = [namesake, twinA]
+        mockAudio.currentDefault = namesake
         monitor.handleDeviceListChanged()
 
         #expect(monitor.currentUID == twinA.uid)
