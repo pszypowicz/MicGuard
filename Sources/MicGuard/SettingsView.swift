@@ -61,13 +61,13 @@ struct SettingsView: View {
         Form {
             Section {
                 Picker(selection: preferredDeviceBinding) {
-                    deviceOptions(displayDevices(keeping: monitor.preferredDevice))
+                    deviceOptions(displayDevices(keeping: preferredSelection))
                 } label: {
                     Label("Preferred", systemImage: "mic")
                 }
                 Picker(selection: fallbackDeviceBinding) {
-                    Text("None").tag("")
-                    deviceOptions(displayDevices(keeping: fallbackSelection, excluding: monitor.preferredDevice))
+                    Text("None").tag(Self.noneKey)
+                    deviceOptions(displayDevices(keeping: fallbackSelection, excluding: preferredSelection))
                 } label: {
                     HStack(spacing: 4) {
                         Label("Fallback", systemImage: "lifepreserver")
@@ -148,56 +148,88 @@ struct SettingsView: View {
         )
     }
 
-    private var preferredDeviceBinding: Binding<String> {
+    private struct DeviceKey: Hashable {
+        let name: String
+        let uid: String
+    }
+
+    private static let noneKey = DeviceKey(name: "", uid: "")
+
+    private func key(of device: AudioDevice) -> DeviceKey {
+        DeviceKey(name: device.name, uid: device.uid)
+    }
+
+    private var preferredSelection: DeviceKey {
+        monitor.connectedPreferred().map(key(of:))
+            ?? DeviceKey(name: monitor.preferredDevice, uid: monitor.preferredDeviceUID)
+    }
+
+    // A fallback that is the preferred device has no effect, so it shows as None.
+    private var fallbackSelection: DeviceKey {
+        guard monitor.hasFallback else { return Self.noneKey }
+        return monitor.connectedFallback().map(key(of:))
+            ?? DeviceKey(name: monitor.fallbackDevice, uid: monitor.fallbackDeviceUID)
+    }
+
+    private var preferredDeviceBinding: Binding<DeviceKey> {
         Binding(
-            get: { monitor.preferredDevice },
-            set: { name in
-                if let device = monitor.inputDevices.first(where: { $0.name == name }) {
+            get: { preferredSelection },
+            set: { selected in
+                if let device = connectedDevice(for: selected) {
                     monitor.setPreferredDevice(device)
                 }
             }
         )
     }
 
-    // A fallback equal to the preferred device has no effect, so it shows as None.
-    private var fallbackSelection: String {
-        monitor.fallbackDevice == monitor.preferredDevice ? "" : monitor.fallbackDevice
-    }
-
-    private var fallbackDeviceBinding: Binding<String> {
+    private var fallbackDeviceBinding: Binding<DeviceKey> {
         Binding(
             get: { fallbackSelection },
-            set: { name in
-                if name.isEmpty {
+            set: { selected in
+                if selected == Self.noneKey {
                     monitor.setFallbackDevice(nil)
-                } else if let device = monitor.inputDevices.first(where: { $0.name == name }) {
+                } else if let device = connectedDevice(for: selected) {
                     monitor.setFallbackDevice(device)
                 }
             }
         )
     }
 
+    private func connectedDevice(for key: DeviceKey) -> AudioDevice? {
+        monitor.inputDevices.first { self.key(of: $0) == key }
+    }
+
     private struct DisplayDevice {
-        let name: String
+        let key: DeviceKey
+        let label: String
         let available: Bool
     }
 
     // A disconnected selection stays listed as "(offline)" so the picker's
-    // selection remains valid until it reconnects.
-    private func displayDevices(keeping selection: String, excluding excluded: String = "") -> [DisplayDevice] {
-        var list = monitor.inputDevices.map { DisplayDevice(name: $0.name, available: true) }
-        if !selection.isEmpty, !list.contains(where: { $0.name == selection }) {
-            list.append(DisplayDevice(name: selection, available: false))
+    // selection remains valid until it reconnects. Rows that share a name get
+    // a number, in UID order.
+    private func displayDevices(keeping selection: DeviceKey, excluding excluded: DeviceKey? = nil) -> [DisplayDevice] {
+        var rows = monitor.inputDevices.map { (key: key(of: $0), available: true) }
+        if selection != Self.noneKey, !rows.contains(where: { $0.key == selection }) {
+            rows.append((key: selection, available: false))
         }
-        return list.filter { $0.name != excluded }.sorted {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        rows = rows.filter { $0.key != excluded }.sorted {
+            let order = $0.key.name.localizedCaseInsensitiveCompare($1.key.name)
+            return order == .orderedSame ? $0.key.uid < $1.key.uid : order == .orderedAscending
+        }
+        var seen: [String: Int] = [:]
+        let counts = rows.reduce(into: [String: Int]()) { $0[$1.key.name, default: 0] += 1 }
+        return rows.map { row in
+            seen[row.key.name, default: 0] += 1
+            let label = counts[row.key.name, default: 0] > 1 ? "\(row.key.name) (\(seen[row.key.name, default: 0]))" : row.key.name
+            return DisplayDevice(key: row.key, label: label, available: row.available)
         }
     }
 
     private func deviceOptions(_ devices: [DisplayDevice]) -> some View {
-        ForEach(devices, id: \.name) { device in
-            (device.available ? Text(verbatim: device.name) : Text("\(device.name) (offline)"))
-                .tag(device.name)
+        ForEach(devices, id: \.key) { device in
+            (device.available ? Text(verbatim: device.label) : Text("\(device.label) (offline)"))
+                .tag(device.key)
         }
     }
 
