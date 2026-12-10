@@ -55,8 +55,9 @@ struct OutputDeviceTests {
     func outputChangeDoesNotBroadcast() async throws {
         let status = StatusRecorder()
         let (monitor, mockAudio, _) = makeMonitor(current: usbMic, devices: [macbook, usbMic], status: status)
-        // Let the broadcast that makeMonitor schedules go out first
-        try await Task.sleep(for: .milliseconds(200))
+        // Post now, before any await, which also cancels the broadcast that
+        // makeMonitor scheduled, so it can't land after `before` is read
+        monitor.broadcastStatus()
         let before = status.posts.count
 
         mockAudio.currentOutput = airpodsOutput
