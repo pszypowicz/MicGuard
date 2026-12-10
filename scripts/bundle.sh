@@ -37,7 +37,21 @@ cd "$repo_root"
 VERSION=$(head -1 VERSION 2>/dev/null | tr -d '[:space:]')
 [ -n "$VERSION" ] || { echo "error: VERSION file missing or empty" >&2; exit 1; }
 
-swift build -c release
+# macOS picks the control design (Liquid Glass from macOS 26 on) by the SDK
+# version recorded in the binary. SwiftPM's link step hands clang the SDK as
+# --sysroot, and clang reads the SDK version from -isysroot or SDKROOT, so
+# without -isysroot the binary records the deployment target instead.
+sdk_path=$(xcrun --sdk macosx --show-sdk-path)
+sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+swift build -c release \
+  -Xswiftc -Xclang-linker -Xswiftc -isysroot \
+  -Xswiftc -Xclang-linker -Xswiftc "$sdk_path"
+
+recorded_sdk=$(vtool -show-build .build/release/MicGuard | awk '$1 == "sdk" { print $2; exit }')
+if [[ "$recorded_sdk" != "$sdk_version" ]]; then
+  echo "error: the binary records SDK ${recorded_sdk:-none}, but it was built with SDK $sdk_version" >&2
+  exit 1
+fi
 
 APP=".build/MicGuard.app/Contents"
 rm -rf ".build/MicGuard.app"
