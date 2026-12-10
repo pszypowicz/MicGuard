@@ -85,7 +85,9 @@ struct StatusBroadcastTests {
     func levelChangeBroadcasts() async throws {
         let status = StatusRecorder()
         let (monitor, mockAudio, _) = makeMonitor(current: usbMic, devices: [macbook, usbMic], status: status)
-        try await Task.sleep(for: .milliseconds(200))
+        // Post now, before any await, which also cancels the broadcast that
+        // makeMonitor scheduled, so it can't land after `before` is read
+        monitor.broadcastStatus()
         let before = status.posts.count
 
         mockAudio.muted[usbMic.id] = true
