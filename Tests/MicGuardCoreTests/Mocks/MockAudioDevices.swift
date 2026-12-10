@@ -2,13 +2,15 @@ import CoreAudio
 @testable import MicGuardCore
 
 final class MockAudioDevices: AudioDeviceProviding {
-    var devices: [(id: AudioDeviceID, name: String)] = []
-    var currentDefault: (id: AudioDeviceID, name: String)?
-    var currentOutput: (id: AudioDeviceID, name: String)?
+    var devices: [AudioDevice] = []
+    var currentDefault: AudioDevice?
+    var currentOutput: AudioDevice?
     var setInputDeviceResult: Bool = true
     /// False models CoreAudio applying the new default after the call returns.
     var setInputDeviceAppliesImmediately = true
+    /// Names of the devices passed to `setInputDevice(id:)`.
     var setInputDeviceCalls: [String] = []
+    var setInputDeviceIDs: [AudioDeviceID] = []
     var volumes: [AudioDeviceID: Float32] = [:]
     var muted: [AudioDeviceID: Bool] = [:]
     private var observations: [MockLevelObservation] = []
@@ -18,15 +20,16 @@ final class MockAudioDevices: AudioDeviceProviding {
         observations.filter { !$0.cancelled }.map(\.deviceID)
     }
 
-    func listInputDevices() -> [(id: AudioDeviceID, name: String)] { devices }
-    func currentInputDevice() -> (id: AudioDeviceID, name: String)? { currentDefault }
-    func currentOutputDevice() -> (id: AudioDeviceID, name: String)? { currentOutput }
+    func listInputDevices() -> [AudioDevice] { devices }
+    func currentInputDevice() -> AudioDevice? { currentDefault }
+    func currentOutputDevice() -> AudioDevice? { currentOutput }
 
-    func setInputDevice(name: String) -> Bool {
-        setInputDeviceCalls.append(name)
-        if setInputDeviceResult, setInputDeviceAppliesImmediately,
-           let dev = devices.first(where: { $0.name == name }) {
-            currentDefault = dev
+    func setInputDevice(id: AudioDeviceID) -> Bool {
+        let device = devices.first(where: { $0.id == id })
+        setInputDeviceIDs.append(id)
+        setInputDeviceCalls.append(device?.name ?? "id \(id)")
+        if setInputDeviceResult, setInputDeviceAppliesImmediately, let device {
+            currentDefault = device
         }
         return setInputDeviceResult
     }

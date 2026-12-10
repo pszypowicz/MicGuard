@@ -3,8 +3,8 @@ import Testing
 
 @testable import MicGuardCore
 
-let speakers: (id: AudioDeviceID, name: String) = (id: 10, name: "MacBook Pro Speakers")
-let airpodsOutput: (id: AudioDeviceID, name: String) = (id: 11, name: "AirPods Pro 3")
+let speakers = AudioDevice(id: 10, uid: "builtin-speakers", name: "MacBook Pro Speakers")
+let airpodsOutput = AudioDevice(id: 11, uid: "airpods-output", name: "AirPods Pro 3")
 
 @Suite("Output Device")
 struct OutputDeviceTests {

@@ -4,19 +4,19 @@ import Foundation
 public struct LiveAudioDevices: AudioDeviceProviding {
     public init() {}
 
-    public func listInputDevices() -> [(id: AudioDeviceID, name: String)] {
+    public func listInputDevices() -> [AudioDevice] {
         AudioDevices.listInputDevices()
     }
 
-    public func currentInputDevice() -> (id: AudioDeviceID, name: String)? {
+    public func currentInputDevice() -> AudioDevice? {
         AudioDevices.currentInputDevice()
     }
 
-    public func setInputDevice(name: String) -> Bool {
-        AudioDevices.setInputDevice(name: name)
+    public func setInputDevice(id: AudioDeviceID) -> Bool {
+        AudioDevices.setInputDevice(id: id)
     }
 
-    public func currentOutputDevice() -> (id: AudioDeviceID, name: String)? {
+    public func currentOutputDevice() -> AudioDevice? {
         AudioDevices.currentOutputDevice()
     }
 

@@ -73,13 +73,19 @@ In Auto mode, a switch you make in System Settings while the preferred mic is di
 
 All settings live in macOS defaults under the `cz.szypowi.micguard` domain:
 
-| Key               | Purpose                                                                                 |
-| ----------------- | --------------------------------------------------------------------------------------- |
-| `preferredDevice` | Exact name of your preferred input device                                               |
-| `fallbackDevice`  | Exact name of the input device to use while the preferred one is disconnected           |
-| `mode`            | `auto` or `manual` - device enforcement strategy (default: `auto`)                      |
-| `settleSeconds`   | Seconds to wait before accepting a device switch as user-initiated (1-30, default: `2`) |
-| `showMenuBarIcon` | Show the menu bar icon (default: `true`); changes apply live                            |
+| Key                  | Purpose                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `preferredDevice`    | Exact name of your preferred input device                                                  |
+| `fallbackDevice`     | Exact name of the input device to use while the preferred one is disconnected              |
+| `preferredDeviceUID` | Device UID saved with `preferredDevice`, used to pick between devices that share that name |
+| `fallbackDeviceUID`  | Device UID saved with `fallbackDevice`, used to pick between devices that share that name  |
+| `mode`               | `auto` or `manual` - device enforcement strategy (default: `auto`)                         |
+| `settleSeconds`      | Seconds to wait before accepting a device switch as user-initiated (1-30, default: `2`)    |
+| `showMenuBarIcon`    | Show the menu bar icon (default: `true`); changes apply live                               |
+
+MicGuard fills in `preferredDeviceUID` and `fallbackDeviceUID` itself, so you do not need to set them. A UID key stays empty until MicGuard has seen the device. A UID counts only together with the name saved next to it. If you write a new name with `defaults write`, the name wins over the old UID. A device that gets a new name reads as disconnected until you pick it again in Settings. If the device with the saved UID is not connected, another device with the same name can stand in for it. A device saved as the fallback does not stand in for the preferred device, and the other way around. If the saved UID is not connected and more than one device with that name can stand in, none of them does.
+
+A setting saved by name only has an empty UID, for example from an earlier version of MicGuard or from `defaults write`. For such a setting, MicGuard picks the current device among the devices with that name, or else the first one.
 
 ```bash
 defaults read cz.szypowi.micguard                          # inspect
@@ -100,7 +106,7 @@ MicGuard follows [semantic versioning](https://semver.org). Within 1.x, these st
 - The `cz.szypowi.micguard` defaults domain, with the keys and values listed under [Configuration](#configuration).
 - The `cz.szypowi.micguard.statusChanged` notification and its userInfo, as described under [Status broadcast](#status-broadcast).
 
-A change that breaks either of them ships as 2.0. Log messages can change in any release.
+A change that breaks either of them ships as 2.0. New keys and new userInfo fields can arrive in a minor release, and existing keys keep their meaning. Log messages can change in any release.
 
 ## Debugging
 

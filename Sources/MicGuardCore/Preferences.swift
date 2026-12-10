@@ -4,6 +4,8 @@ public import Foundation
 public struct Preferences {
     public static let preferredDeviceKey = "preferredDevice"
     public static let fallbackDeviceKey = "fallbackDevice"
+    public static let preferredDeviceUIDKey = "preferredDeviceUID"
+    public static let fallbackDeviceUIDKey = "fallbackDeviceUID"
     public static let modeKey = "mode"
     public static let settleSecondsKey = "settleSeconds"
     public static let showMenuBarIconKey = "showMenuBarIcon"
@@ -29,6 +31,20 @@ public struct Preferences {
     public var fallbackDevice: String {
         get { defaults.string(forKey: Self.fallbackDeviceKey) ?? "" }
         nonmutating set { defaults.set(newValue, forKey: Self.fallbackDeviceKey) }
+    }
+
+    /// UID of the preferred device, saved with its name. It picks between
+    /// devices that share the saved name, and is empty when unknown.
+    public var preferredDeviceUID: String {
+        get { defaults.string(forKey: Self.preferredDeviceUIDKey) ?? "" }
+        nonmutating set { defaults.set(newValue, forKey: Self.preferredDeviceUIDKey) }
+    }
+
+    /// UID of the fallback device, saved with its name. It picks between
+    /// devices that share the saved name, and is empty when unknown.
+    public var fallbackDeviceUID: String {
+        get { defaults.string(forKey: Self.fallbackDeviceUIDKey) ?? "" }
+        nonmutating set { defaults.set(newValue, forKey: Self.fallbackDeviceUIDKey) }
     }
 
     /// "auto" or "manual"; anything else reads as "auto".

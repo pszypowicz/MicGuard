@@ -2,35 +2,28 @@ public import CoreAudio
 import Foundation
 
 public enum AudioDevices {
-    public static func listInputDevices() -> [(id: AudioDeviceID, name: String)] {
+    public static func listInputDevices() -> [AudioDevice] {
         let ids = readArray(
             systemObject, globalAddress(kAudioHardwarePropertyDevices), of: AudioDeviceID.self
         ) ?? []
         return ids.compactMap { id in
             guard hasInputChannels(id), let name = deviceName(id) else { return nil }
-            return (id: id, name: name)
+            return AudioDevice(id: id, uid: deviceUID(id), name: name)
         }
     }
 
-    public static func currentInputDevice() -> (id: AudioDeviceID, name: String)? {
+    public static func currentInputDevice() -> AudioDevice? {
         guard let deviceID = readValue(
             systemObject, globalAddress(kAudioHardwarePropertyDefaultInputDevice), as: AudioDeviceID.self
         ), let name = deviceName(deviceID) else { return nil }
-        return (id: deviceID, name: name)
+        return AudioDevice(id: deviceID, uid: deviceUID(deviceID), name: name)
     }
 
-    public static func currentOutputDevice() -> (id: AudioDeviceID, name: String)? {
+    public static func currentOutputDevice() -> AudioDevice? {
         guard let deviceID = readValue(
             systemObject, globalAddress(kAudioHardwarePropertyDefaultOutputDevice), as: AudioDeviceID.self
         ), let name = deviceName(deviceID) else { return nil }
-        return (id: deviceID, name: name)
-    }
-
-    public static func setInputDevice(name: String) -> Bool {
-        guard let device = listInputDevices().first(where: { $0.name == name }) else {
-            return false
-        }
-        return setInputDevice(id: device.id)
+        return AudioDevice(id: deviceID, uid: deviceUID(deviceID), name: name)
     }
 
     public static func setInputDevice(id: AudioDeviceID) -> Bool {
@@ -55,6 +48,10 @@ public enum AudioDevices {
         guard hasProperty(deviceID, address),
               let muted = readValue(deviceID, address, as: UInt32.self) else { return nil }
         return muted != 0
+    }
+
+    private static func deviceUID(_ id: AudioDeviceID) -> String {
+        readString(id, globalAddress(kAudioDevicePropertyDeviceUID)) ?? ""
     }
 
     private static func deviceName(_ id: AudioDeviceID) -> String? {

@@ -58,7 +58,7 @@ struct StatusBroadcastTests {
         // CoreAudio may apply the new default after setInputDevice returns
         mockAudio.setInputDeviceAppliesImmediately = false
         mockAudio.muted[macbook.id] = true
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.broadcastStatus()
 
         #expect(mockAudio.observedDeviceIDs == [usbMic.id])
@@ -71,7 +71,7 @@ struct StatusBroadcastTests {
         #expect(mockAudio.observedDeviceIDs == [usbMic.id])
 
         // After wake the USB mic comes back as a new object with the same name
-        let recreated: (id: AudioDeviceID, name: String) = (id: 4, name: "USB Microphone")
+        let recreated = AudioDevice(id: 4, uid: usbMic.uid, name: usbMic.name)
         mockAudio.devices = [macbook, recreated]
         mockAudio.currentDefault = recreated
         monitor.handleDeviceListChanged()
