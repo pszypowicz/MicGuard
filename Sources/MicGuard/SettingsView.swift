@@ -151,7 +151,11 @@ struct SettingsView: View {
     private var preferredDeviceBinding: Binding<String> {
         Binding(
             get: { monitor.preferredDevice },
-            set: { monitor.setPreferredDevice(name: $0) }
+            set: { name in
+                if let device = monitor.inputDevices.first(where: { $0.name == name }) {
+                    monitor.setPreferredDevice(device)
+                }
+            }
         )
     }
 
@@ -163,7 +167,13 @@ struct SettingsView: View {
     private var fallbackDeviceBinding: Binding<String> {
         Binding(
             get: { fallbackSelection },
-            set: { monitor.setFallbackDevice(name: $0) }
+            set: { name in
+                if name.isEmpty {
+                    monitor.setFallbackDevice(nil)
+                } else if let device = monitor.inputDevices.first(where: { $0.name == name }) {
+                    monitor.setFallbackDevice(device)
+                }
+            }
         )
     }
 

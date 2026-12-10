@@ -54,7 +54,7 @@ struct ManualModeTests {
             devices: [macbook, usbMic]
         )
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
 
         #expect(prefs.preferredDevice == "USB Microphone")
         #expect(mockAudio.setInputDeviceCalls.contains("USB Microphone"))

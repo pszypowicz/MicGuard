@@ -15,10 +15,20 @@ public final class AudioMonitor {
     public var preferredDevice: String {
         didSet { prefs.preferredDevice = preferredDevice }
     }
+    /// UID saved with `preferredDevice`, which picks between devices that
+    /// share that name. Empty when unknown, and persisted across launches.
+    public var preferredDeviceUID: String {
+        didSet { prefs.preferredDeviceUID = preferredDeviceUID }
+    }
     /// The input device MicGuard protects while the preferred device is
     /// disconnected; empty when there is none. Persisted across launches.
     public var fallbackDevice: String {
         didSet { prefs.fallbackDevice = fallbackDevice }
+    }
+    /// UID saved with `fallbackDevice`, which picks between devices that
+    /// share that name. Empty when unknown, and persisted across launches.
+    public var fallbackDeviceUID: String {
+        didSet { prefs.fallbackDeviceUID = fallbackDeviceUID }
     }
     /// Name of the current input device; empty when there is none.
     public var currentDevice: String = "" {
@@ -28,10 +38,23 @@ public final class AudioMonitor {
             debouncedBroadcastStatus()
         }
     }
+    /// UID of the current input device, empty when there is none or the
+    /// device has no UID. `setCurrent(_:)` sets it together with `currentDevice`.
+    var currentUID: String = ""
     public var inputDevices: [AudioDevice] = []
     /// Name of the current output device; empty when there is none. Shown in
     /// Settings, and independent of input switching.
     public var currentOutput: String = ""
+
+    /// Whether a fallback device is saved that differs from the preferred
+    /// device. A fallback saved as the same device has no effect.
+    public var hasFallback: Bool {
+        guard !fallbackDevice.isEmpty else { return false }
+        if !fallbackDeviceUID.isEmpty && !preferredDeviceUID.isEmpty {
+            return fallbackDeviceUID != preferredDeviceUID
+        }
+        return fallbackDevice != preferredDevice
+    }
 
     var previousDeviceIDs: Set<AudioDeviceID> = []
     /// Start of the settle period: the last device list change, or the last
@@ -39,7 +62,7 @@ public final class AudioMonitor {
     var lastDeviceListChange: CFAbsoluteTime = 0
     /// A switch MicGuard requested that CoreAudio had not applied when the
     /// request returned.
-    var pendingSwitch: (name: String, requestedAt: CFAbsoluteTime)?
+    var pendingSwitch: (device: AudioDevice, requestedAt: CFAbsoluteTime)?
     /// How long an unapplied switch keeps blocking learning.
     static let pendingSwitchTimeout: TimeInterval = 10
     /// Read on every decision, so `defaults write` applies without a relaunch.
@@ -70,7 +93,9 @@ public final class AudioMonitor {
         self.postStatus = postStatus
         self.mode = prefs.mode
         self.preferredDevice = prefs.preferredDevice
+        self.preferredDeviceUID = prefs.preferredDeviceUID
         self.fallbackDevice = prefs.fallbackDevice
+        self.fallbackDeviceUID = prefs.fallbackDeviceUID
     }
 
     public func start() {
@@ -127,8 +152,9 @@ public final class AudioMonitor {
         // Initialize state and enforce on launch
         inputDevices = audio.listInputDevices()
         previousDeviceIDs = Set(inputDevices.map(\.id))
+        refreshSavedDevices(among: inputDevices)
         if let device = audio.currentInputDevice() {
-            currentDevice = device.name
+            setCurrent(device)
         }
         _ = readPreference()
         handleDefaultOutputChanged()
@@ -142,8 +168,8 @@ public final class AudioMonitor {
     func readPreference() -> String {
         if !preferredDevice.isEmpty { return preferredDevice }
         if let current = audio.currentInputDevice() {
-            preferredDevice = current.name
-            logger.info("Initialized preference: \(current.name, privacy: .public)")
+            savePreferred(current)
+            logger.info("Initialized preference: \(current.name, privacy: .public) [id=\(current.id, privacy: .public)]")
             return current.name
         }
         return ""
@@ -151,9 +177,9 @@ public final class AudioMonitor {
 
     /// Saves the preferred device and switches to it, or to the fallback
     /// device while the preferred one is offline.
-    public func setPreferredDevice(name: String) {
-        preferredDevice = name
-        logger.info("Preferred device set to '\(name, privacy: .public)'")
+    public func setPreferredDevice(_ device: AudioDevice) {
+        savePreferred(device)
+        logger.info("Preferred device set to '\(device.name, privacy: .public)' [id=\(device.id, privacy: .public)]")
         guard let target = protectedDevice(among: audio.listInputDevices()) else {
             logger.info("Neither the preferred nor the fallback device is connected")
             return
@@ -161,14 +187,32 @@ public final class AudioMonitor {
         switchInput(to: target)
     }
 
-    /// Saves the fallback device, or clears it when `name` is empty, and
+    /// Saves the fallback device, or clears it when `device` is nil, and
     /// switches to it if the preferred device is offline.
-    public func setFallbackDevice(name: String) {
-        fallbackDevice = name
-        logger.info("Fallback device set to '\(name, privacy: .public)'")
-        guard !name.isEmpty, protectedDevice(among: audio.listInputDevices()) == name,
-              audio.currentInputDevice()?.name != name || pendingSwitch != nil else { return }
-        switchInput(to: name)
+    public func setFallbackDevice(_ device: AudioDevice?) {
+        saveFallback(device)
+        if let device {
+            logger.info("Fallback device set to '\(device.name, privacy: .public)' [id=\(device.id, privacy: .public)]")
+        } else {
+            logger.info("Fallback device cleared")
+        }
+        let devices = audio.listInputDevices()
+        guard device != nil, let target = protectedDevice(among: devices),
+              target == resolveFallback(among: devices),
+              !isCurrentInput(target) || pendingSwitch != nil else { return }
+        switchInput(to: target)
+    }
+
+    /// The connected device the preferred device resolves to; nil while it
+    /// is offline.
+    public func connectedPreferred() -> AudioDevice? {
+        resolvePreferred(among: inputDevices)
+    }
+
+    /// The connected device the fallback device resolves to; nil while it
+    /// is offline or not set.
+    public func connectedFallback() -> AudioDevice? {
+        resolveFallback(among: inputDevices)
     }
 
     /// Switches the input. CoreAudio can apply the switch after this
@@ -177,20 +221,20 @@ public final class AudioMonitor {
     /// reports the previous device is reverted instead of saved as the
     /// user's choice.
     @discardableResult
-    private func switchInput(to name: String) -> Bool {
-        guard let device = audio.listInputDevices().first(where: { $0.name == name }),
-              audio.setInputDevice(id: device.id) else {
-            logger.error("Failed to set input device to '\(name, privacy: .public)'")
+    private func switchInput(to device: AudioDevice) -> Bool {
+        guard audio.setInputDevice(id: device.id) else {
+            logger.error("Failed to set input device to '\(device.name, privacy: .public)' [id=\(device.id, privacy: .public)]")
             return false
         }
-        if audio.currentInputDevice()?.name == name {
+        // A retry of the same device keeps the first deadline, so repeated
+        // reverts can't hold off the timeout.
+        let isRetry = pendingSwitch.map { Self.isSame($0.device, as: device) } ?? false
+        if isCurrentInput(device) {
             pendingSwitch = nil
-        } else if pendingSwitch?.name != name {
-            // A retry of the same device keeps the first deadline, so
-            // repeated reverts can't hold off the timeout.
-            pendingSwitch = (name, CFAbsoluteTimeGetCurrent())
+        } else if !isRetry {
+            pendingSwitch = (device, CFAbsoluteTimeGetCurrent())
         }
-        currentDevice = name
+        setCurrent(device)
         return true
     }
 
@@ -201,13 +245,118 @@ public final class AudioMonitor {
         }
     }
 
+    // MARK: - Device Identity
+
+    /// Whether `device` is the device saved as `name` and `uid`: equal UIDs
+    /// when both are non-empty, else equal names.
+    static func isSame(_ device: AudioDevice, name: String, uid: String) -> Bool {
+        if !device.uid.isEmpty && !uid.isEmpty { return device.uid == uid }
+        return device.name == name
+    }
+
+    private static func isSame(_ device: AudioDevice, as other: AudioDevice) -> Bool {
+        isSame(device, name: other.name, uid: other.uid)
+    }
+
+    /// Whether the default input is `device`.
+    private func isCurrentInput(_ device: AudioDevice) -> Bool {
+        guard let live = audio.currentInputDevice() else { return false }
+        return Self.isSame(live, as: device)
+    }
+
+    /// The device in `devices` that the preferred device resolves to.
+    func resolvePreferred(among devices: [AudioDevice]) -> AudioDevice? {
+        resolve(name: preferredDevice, uid: preferredDeviceUID, otherUID: fallbackDeviceUID, among: devices)
+    }
+
+    /// The device in `devices` that the fallback device resolves to.
+    func resolveFallback(among devices: [AudioDevice]) -> AudioDevice? {
+        resolve(name: fallbackDevice, uid: fallbackDeviceUID, otherUID: preferredDeviceUID, among: devices)
+    }
+
+    /// Resolves a saved device. The device with the saved UID and name wins.
+    /// Otherwise a device with the saved name stands in, unless the other
+    /// slot holds its UID. With a UID saved, it stands in only when it is the
+    /// single such device. Without one, the current device is picked, or
+    /// else the first.
+    private func resolve(name: String, uid: String, otherUID: String, among devices: [AudioDevice]) -> AudioDevice? {
+        guard !name.isEmpty else { return nil }
+        if !uid.isEmpty, let saved = devices.first(where: { $0.uid == uid && $0.name == name }) {
+            return saved
+        }
+        let candidates = devices.filter { $0.name == name && (otherUID.isEmpty || $0.uid != otherUID) }
+        if !uid.isEmpty { return candidates.count == 1 ? candidates[0] : nil }
+        return candidates.first { Self.isSame($0, name: currentDevice, uid: currentUID) } ?? candidates.first
+    }
+
+    /// Keeps the saved UIDs in step with the saved names, per slot. An empty
+    /// name clears the UID, and so does a connected device with that UID
+    /// under another name. An empty UID is filled in when exactly one device
+    /// in `devices` has the saved name and a UID that the other slot doesn't hold.
+    func refreshSavedDevices(among devices: [AudioDevice]) {
+        let preferredUID = refreshedUID(
+            slot: "preferred", name: preferredDevice, uid: preferredDeviceUID,
+            otherUID: fallbackDeviceUID, among: devices
+        )
+        if preferredUID != preferredDeviceUID { preferredDeviceUID = preferredUID }
+        let fallbackUID = refreshedUID(
+            slot: "fallback", name: fallbackDevice, uid: fallbackDeviceUID,
+            otherUID: preferredDeviceUID, among: devices
+        )
+        if fallbackUID != fallbackDeviceUID { fallbackDeviceUID = fallbackUID }
+    }
+
+    private func refreshedUID(
+        slot: String, name: String, uid: String, otherUID: String, among devices: [AudioDevice]
+    ) -> String {
+        guard !name.isEmpty else { return "" }
+        var uid = uid
+        if !uid.isEmpty, let owner = devices.first(where: { $0.uid == uid }),
+           !devices.contains(where: { $0.uid == uid && $0.name == name }) {
+            logger.info("Dropped the UID saved with the \(slot, privacy: .public) device '\(name, privacy: .public)' - it belongs to '\(owner.name, privacy: .public)' [id=\(owner.id, privacy: .public)]")
+            uid = ""
+        }
+        if uid.isEmpty {
+            let named = devices.filter { $0.name == name }
+            if named.count == 1, !named[0].uid.isEmpty, named[0].uid != otherUID {
+                logger.info("Saved the UID of the \(slot, privacy: .public) device '\(name, privacy: .public)' [id=\(named[0].id, privacy: .public)]")
+                uid = named[0].uid
+            }
+        }
+        return uid
+    }
+
+    private func savePreferred(_ device: AudioDevice) {
+        preferredDevice = device.name
+        preferredDeviceUID = device.uid
+    }
+
+    private func saveFallback(_ device: AudioDevice?) {
+        fallbackDevice = device?.name ?? ""
+        fallbackDeviceUID = device?.uid ?? ""
+    }
+
+    /// Records `device` as the current input, or no input when nil. A new
+    /// name goes through `currentDevice`'s observer. Under the same name, a
+    /// new UID or ID moves the level listeners and schedules a broadcast here.
+    private func setCurrent(_ device: AudioDevice?) {
+        let uid = device?.uid ?? ""
+        if currentUID != uid { currentUID = uid }
+        let name = device?.name ?? ""
+        if currentDevice != name {
+            currentDevice = name
+        } else if followCurrentDevice() {
+            debouncedBroadcastStatus()
+        }
+    }
+
     // MARK: - Device Change Detection
 
     func handleDeviceListChanged() {
         let newDevices = audio.listInputDevices()
         let newIDs = Set(newDevices.map(\.id))
-        let addedNames = newIDs.subtracting(previousDeviceIDs)
-            .compactMap { id in newDevices.first { $0.id == id }?.name }
+        let addedIDs = newIDs.subtracting(previousDeviceIDs)
+        let addedNames = addedIDs.compactMap { id in newDevices.first { $0.id == id }?.name }
         let removedIDs = previousDeviceIDs.subtracting(newIDs)
 
         if !addedNames.isEmpty || !removedIDs.isEmpty {
@@ -217,7 +366,7 @@ public final class AudioMonitor {
         }
 
         lastDeviceListChange = CFAbsoluteTimeGetCurrent()
-        if let pending = pendingSwitch, !newDevices.contains(where: { $0.name == pending.name }) {
+        if let pending = pendingSwitch, !newDevices.contains(where: { Self.isSame($0, as: pending.device) }) {
             pendingSwitch = nil
         }
 
@@ -226,20 +375,21 @@ public final class AudioMonitor {
         // a later switch to one of them is the user's choice.
         previousDeviceIDs = newIDs
         inputDevices = newDevices
+        refreshSavedDevices(among: newDevices)
 
-        let currentLeft = !newDevices.contains(where: { $0.name == currentDevice })
+        let currentLeft = !newDevices.contains(where: { Self.isSame($0, name: currentDevice, uid: currentUID) })
         if currentLeft {
             // Current device disconnected: settle on whatever macOS picked
             if let device = audio.currentInputDevice() {
                 logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - falling back to '\(device.name, privacy: .public)'")
                 previousDeviceIDs.insert(device.id)
-                currentDevice = device.name
+                setCurrent(device)
             } else if !currentDevice.isEmpty {
                 logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - no input device left")
-                currentDevice = ""
+                setCurrent(nil)
             }
         } else if followCurrentDevice() {
-            // Same name under a new ID: the device was recreated
+            // The same device under a new ID: the device was recreated
             debouncedBroadcastStatus()
         }
 
@@ -249,10 +399,11 @@ public final class AudioMonitor {
         // was accepted above. Either way, nothing else switches to the
         // protected device.
         if let target = protectedDevice(among: newDevices),
-           addedNames.contains(target) || (currentLeft && target != preferredDevice),
-           audio.currentInputDevice()?.name != target,
+           addedIDs.contains(target.id)
+            || (currentLeft && resolvePreferred(among: newDevices)?.id != target.id),
+           !isCurrentInput(target),
            switchInput(to: target) {
-            logger.info("Switched to '\(target, privacy: .public)' after a device change")
+            logger.info("Switched to '\(target.name, privacy: .public)' [id=\(target.id, privacy: .public)] after a device change")
         }
     }
 
@@ -260,29 +411,28 @@ public final class AudioMonitor {
         currentOutput = audio.currentOutputDevice()?.name ?? ""
     }
 
-    /// The device MicGuard keeps as the input: the preferred device when it is
-    /// in `devices`, otherwise the fallback device when that is. Nil when
-    /// neither is.
-    func protectedDevice(among devices: [AudioDevice]) -> String? {
-        [preferredDevice, fallbackDevice].first { name in
-            !name.isEmpty && devices.contains { $0.name == name }
-        }
+    /// The device MicGuard keeps as the input: the device in `devices` that
+    /// the preferred device resolves to, otherwise the one the fallback
+    /// device resolves to. Nil when neither resolves.
+    func protectedDevice(among devices: [AudioDevice]) -> AudioDevice? {
+        resolvePreferred(among: devices) ?? resolveFallback(among: devices)
     }
 
     func handleDefaultInputChanged() {
         guard let newDefault = audio.currentInputDevice() else { return }
         if let pending = pendingSwitch,
-           newDefault.name == pending.name
+           Self.isSame(newDefault, as: pending.device)
             || CFAbsoluteTimeGetCurrent() - pending.requestedAt >= Self.pendingSwitchTimeout {
             pendingSwitch = nil
         }
-        guard newDefault.name != currentDevice else {
-            // Same name under a new ID: the device was reconnected or recreated
+        guard !Self.isSame(newDefault, name: currentDevice, uid: currentUID) else {
+            // The same device under a new ID: the device was reconnected or recreated
             if followCurrentDevice() { debouncedBroadcastStatus() }
             return
         }
 
         let oldDevice = currentDevice
+        let oldUID = currentUID
         let isKnown = previousDeviceIDs.contains(newDefault.id)
         logger.debug("DEFAULT_INPUT_CHANGED: '\(oldDevice, privacy: .public)' → '\(newDefault.name, privacy: .public)' [id=\(newDefault.id, privacy: .public), known=\(isKnown, privacy: .public)]")
 
@@ -290,7 +440,7 @@ public final class AudioMonitor {
         // a disconnect and reported it before DEVICE_LIST_CHANGED. Treat it as
         // that list change, so the fallback isn't saved as the user's choice.
         if !oldDevice.isEmpty,
-           !audio.listInputDevices().contains(where: { $0.name == oldDevice }) {
+           !audio.listInputDevices().contains(where: { Self.isSame($0, name: oldDevice, uid: oldUID) }) {
             handleDeviceListChanged()
             return
         }
@@ -299,11 +449,11 @@ public final class AudioMonitor {
             // Manual mode: any switch away from the connected protected device is reverted.
             _ = readPreference()
             if let target = protectedDevice(among: audio.listInputDevices()),
-               newDefault.name != target {
-                logger.info("Manual mode: reverting to '\(target, privacy: .public)' (was '\(newDefault.name, privacy: .public)')")
+               !Self.isSame(newDefault, as: target) {
+                logger.info("Manual mode: reverting to '\(target.name, privacy: .public)' [id=\(target.id, privacy: .public)] (was '\(newDefault.name, privacy: .public)')")
                 if switchInput(to: target) { return }
             }
-            currentDevice = newDefault.name
+            setCurrent(newDefault)
             return
         }
 
@@ -324,26 +474,25 @@ public final class AudioMonitor {
             // While the preferred device is offline, the choice replaces the
             // fallback, so the preferred device still wins when it reconnects.
             let preferredOffline = !preferredDevice.isEmpty
-                && !audio.listInputDevices().contains { $0.name == preferredDevice }
-            let hasFallback = !fallbackDevice.isEmpty && fallbackDevice != preferredDevice
+                && resolvePreferred(among: audio.listInputDevices()) == nil
             if preferredOffline && hasFallback {
-                logger.info("User-initiated switch to '\(newDefault.name, privacy: .public)' while preferred is offline - saving as fallback")
-                fallbackDevice = newDefault.name
+                logger.info("User-initiated switch to '\(newDefault.name, privacy: .public)' [id=\(newDefault.id, privacy: .public)] while preferred is offline - saving as fallback")
+                saveFallback(newDefault)
             } else {
-                logger.info("User-initiated switch to '\(newDefault.name, privacy: .public)' - saving as preferred")
-                preferredDevice = newDefault.name
+                logger.info("User-initiated switch to '\(newDefault.name, privacy: .public)' [id=\(newDefault.id, privacy: .public)] - saving as preferred")
+                savePreferred(newDefault)
             }
-            currentDevice = newDefault.name
+            setCurrent(newDefault)
         } else {
             // New device OR within settle period - protect preferred, or the
             // fallback while preferred is offline
             let preferred = readPreference()
             let target = protectedDevice(among: audio.listInputDevices())
-            if target == newDefault.name || preferred.isEmpty {
+            if target.map({ Self.isSame(newDefault, as: $0) }) == true || preferred.isEmpty {
                 logger.debug("Protected device '\(newDefault.name, privacy: .public)' became the default")
-                currentDevice = newDefault.name
+                setCurrent(newDefault)
             } else {
-                let protected = target ?? preferred
+                let protected = target?.name ?? preferred
                 if isNew {
                     logger.info("Protecting '\(protected, privacy: .public)' - reverting from '\(newDefault.name, privacy: .public)' (new device)")
                 } else {
@@ -364,9 +513,9 @@ public final class AudioMonitor {
     /// Enforce the protected device on startup (both auto and manual modes).
     func enforcePreferredOnStartup() {
         guard let target = protectedDevice(among: inputDevices),
-              currentDevice != target else { return }
+              !Self.isSame(target, name: currentDevice, uid: currentUID) else { return }
         if switchInput(to: target) {
-            logger.info("Startup: enforced '\(target, privacy: .public)'")
+            logger.info("Startup: enforced '\(target.name, privacy: .public)' [id=\(target.id, privacy: .public)]")
         }
     }
 
@@ -379,8 +528,8 @@ public final class AudioMonitor {
             logger.info("No protected device connected - staying on '\(current.name, privacy: .public)'")
             return false
         }
-        guard current.name != target else { return false }
-        logger.info("Manual mode: enforcing '\(target, privacy: .public)' (was '\(current.name, privacy: .public)')")
+        guard !Self.isSame(current, as: target) else { return false }
+        logger.info("Manual mode: enforcing '\(target.name, privacy: .public)' [id=\(target.id, privacy: .public)] (was '\(current.name, privacy: .public)')")
         return switchInput(to: target)
     }
 
@@ -389,12 +538,12 @@ public final class AudioMonitor {
         _ = readPreference()
         if let target = protectedDevice(among: audio.listInputDevices()),
            switchInput(to: target) {
-            logger.info("Reverted to '\(target, privacy: .public)'")
+            logger.info("Reverted to '\(target.name, privacy: .public)' [id=\(target.id, privacy: .public)]")
             return
         }
         if let device = audio.currentInputDevice() {
             logger.info("Staying on '\(device.name, privacy: .public)'")
-            currentDevice = device.name
+            setCurrent(device)
         }
     }
 
@@ -437,20 +586,20 @@ public final class AudioMonitor {
     // MARK: - Volume/Mute Listeners
 
     /// Points the volume and mute listeners at the device behind
-    /// `currentDevice`, so mute changes made elsewhere (System Settings,
-    /// hardware buttons) show up in the status broadcast. The live default
-    /// wins when its name matches, which follows a device that came back
-    /// under a new ID. Otherwise the name is looked up in the device list,
-    /// which covers a switch CoreAudio hasn't applied yet. Returns true if
-    /// the device changed.
+    /// `currentDevice` and `currentUID`, so mute changes made elsewhere
+    /// (System Settings, hardware buttons) show up in the status broadcast.
+    /// The live default wins when it is the same device, which follows a
+    /// device that came back under a new ID. Otherwise the device is looked
+    /// up in the device list, which covers a switch CoreAudio hasn't applied
+    /// yet. Returns true if the device changed.
     @discardableResult
     private func followCurrentDevice() -> Bool {
         var id: AudioDeviceID?
         if !currentDevice.isEmpty {
-            if let live = audio.currentInputDevice(), live.name == currentDevice {
+            if let live = audio.currentInputDevice(), Self.isSame(live, name: currentDevice, uid: currentUID) {
                 id = live.id
             } else {
-                id = audio.listInputDevices().first { $0.name == currentDevice }?.id
+                id = audio.listInputDevices().first { Self.isSame($0, name: currentDevice, uid: currentUID) }?.id
             }
         }
         guard id != currentDeviceID else { return false }

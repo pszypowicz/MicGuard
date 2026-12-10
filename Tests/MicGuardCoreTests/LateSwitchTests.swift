@@ -19,7 +19,7 @@ struct LateSwitchTests {
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
         mockAudio.setInputDeviceAppliesImmediately = false
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.handleDefaultInputChanged()
 
         #expect(prefs.preferredDevice == "USB Microphone")
@@ -36,7 +36,7 @@ struct LateSwitchTests {
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
         mockAudio.setInputDeviceAppliesImmediately = false
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.handleDefaultInputChanged()
 
         // An unrelated device connects without becoming the default
@@ -61,7 +61,7 @@ struct LateSwitchTests {
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
         mockAudio.setInputDeviceAppliesImmediately = false
 
-        monitor.setFallbackDevice(name: "USB Microphone")
+        monitor.setFallbackDevice(usbMic)
         monitor.handleDefaultInputChanged()
 
         #expect(prefs.fallbackDevice == "USB Microphone")
@@ -95,7 +95,7 @@ struct LateSwitchTests {
             devices: [macbook, usbMic, studioMic]
         )
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
 
         mockAudio.currentDefault = studioMic
@@ -113,7 +113,7 @@ struct LateSwitchTests {
         )
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.handleDefaultInputChanged()
 
         mockAudio.currentDefault = studioMic
@@ -132,7 +132,7 @@ struct LateSwitchTests {
         )
         mockAudio.setInputDeviceAppliesImmediately = false
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
         monitor.handleDefaultInputChanged()
 
@@ -149,7 +149,7 @@ struct LateSwitchTests {
         )
         mockAudio.setInputDeviceAppliesImmediately = false
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.pendingSwitch?.requestedAt = CFAbsoluteTimeGetCurrent() - AudioMonitor.pendingSwitchTimeout - 1
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
 
@@ -168,7 +168,7 @@ struct LateSwitchTests {
         )
         mockAudio.setInputDeviceAppliesImmediately = false
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         mockAudio.devices = [macbook, studioMic]
         monitor.handleDeviceListChanged()
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
@@ -187,7 +187,7 @@ struct LateSwitchTests {
             devices: [macbook, usbMic]
         )
         mockAudio.setInputDeviceAppliesImmediately = false
-        monitor.setFallbackDevice(name: "USB Microphone")
+        monitor.setFallbackDevice(usbMic)
 
         // The preferred device reconnects, and MicGuard's switch to it lands
         mockAudio.setInputDeviceAppliesImmediately = true
@@ -213,7 +213,7 @@ struct LateSwitchTests {
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
         mockAudio.setInputDeviceAppliesImmediately = false
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.handleDefaultInputChanged()
 
         // The switch lands
@@ -235,8 +235,8 @@ struct LateSwitchTests {
         )
         mockAudio.setInputDeviceAppliesImmediately = false
 
-        monitor.setFallbackDevice(name: "USB Microphone")
-        monitor.setFallbackDevice(name: "MacBook Pro Microphone")
+        monitor.setFallbackDevice(usbMic)
+        monitor.setFallbackDevice(macbook)
 
         #expect(prefs.fallbackDevice == "MacBook Pro Microphone")
         #expect(mockAudio.setInputDeviceCalls == ["USB Microphone", "MacBook Pro Microphone"])
@@ -251,7 +251,7 @@ struct LateSwitchTests {
             devices: [macbook, usbMic, studioMic]
         )
         mockAudio.setInputDeviceAppliesImmediately = false
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.lastDeviceListChange = CFAbsoluteTimeGetCurrent() - 10
 
         // 6 s later a late callback is reverted, which requests the same device again

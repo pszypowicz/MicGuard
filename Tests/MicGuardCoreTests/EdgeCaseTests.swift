@@ -116,7 +116,7 @@ struct EdgeCaseTests {
 
     @Test func switchUsesTheListedDeviceID() {
         let (monitor, mockAudio, _) = makeMonitor(devices: [macbook, usbMic])
-        monitor.setPreferredDevice(name: usbMic.name)
+        monitor.setPreferredDevice(usbMic)
         #expect(mockAudio.setInputDeviceIDs == [usbMic.id])
     }
 }

@@ -73,13 +73,15 @@ In Auto mode, a switch you make in System Settings while the preferred mic is di
 
 All settings live in macOS defaults under the `cz.szypowi.micguard` domain:
 
-| Key               | Purpose                                                                                 |
-| ----------------- | --------------------------------------------------------------------------------------- |
-| `preferredDevice` | Exact name of your preferred input device                                               |
-| `fallbackDevice`  | Exact name of the input device to use while the preferred one is disconnected           |
-| `mode`            | `auto` or `manual` - device enforcement strategy (default: `auto`)                      |
-| `settleSeconds`   | Seconds to wait before accepting a device switch as user-initiated (1-30, default: `2`) |
-| `showMenuBarIcon` | Show the menu bar icon (default: `true`); changes apply live                            |
+| Key                  | Purpose                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `preferredDevice`    | Exact name of your preferred input device                                                  |
+| `fallbackDevice`     | Exact name of the input device to use while the preferred one is disconnected              |
+| `preferredDeviceUID` | Device UID saved with `preferredDevice`, used to pick between devices that share that name |
+| `fallbackDeviceUID`  | Device UID saved with `fallbackDevice`, used to pick between devices that share that name  |
+| `mode`               | `auto` or `manual` - device enforcement strategy (default: `auto`)                         |
+| `settleSeconds`      | Seconds to wait before accepting a device switch as user-initiated (1-30, default: `2`)    |
+| `showMenuBarIcon`    | Show the menu bar icon (default: `true`); changes apply live                               |
 
 ```bash
 defaults read cz.szypowi.micguard                          # inspect
@@ -100,7 +102,7 @@ MicGuard follows [semantic versioning](https://semver.org). Within 1.x, these st
 - The `cz.szypowi.micguard` defaults domain, with the keys and values listed under [Configuration](#configuration).
 - The `cz.szypowi.micguard.statusChanged` notification and its userInfo, as described under [Status broadcast](#status-broadcast).
 
-A change that breaks either of them ships as 2.0. Log messages can change in any release.
+A change that breaks either of them ships as 2.0. New keys and new userInfo fields can arrive in a minor release, and existing keys keep their meaning. Log messages can change in any release.
 
 ## Debugging
 

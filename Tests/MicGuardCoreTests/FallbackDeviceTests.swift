@@ -332,7 +332,7 @@ struct FallbackDeviceTests {
             devices: [macbook, airpods]
         )
 
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
 
         #expect(prefs.preferredDevice == "USB Microphone")
         #expect(mockAudio.setInputDeviceCalls == ["MacBook Pro Microphone"])
@@ -347,7 +347,7 @@ struct FallbackDeviceTests {
             devices: [macbook, airpods]
         )
 
-        monitor.setFallbackDevice(name: "MacBook Pro Microphone")
+        monitor.setFallbackDevice(macbook)
 
         #expect(prefs.fallbackDevice == "MacBook Pro Microphone")
         #expect(mockAudio.setInputDeviceCalls == ["MacBook Pro Microphone"])
@@ -362,7 +362,7 @@ struct FallbackDeviceTests {
             devices: [macbook, usbMic]
         )
 
-        monitor.setFallbackDevice(name: "MacBook Pro Microphone")
+        monitor.setFallbackDevice(macbook)
 
         #expect(prefs.fallbackDevice == "MacBook Pro Microphone")
         #expect(mockAudio.setInputDeviceCalls.isEmpty)
@@ -378,7 +378,7 @@ struct FallbackDeviceTests {
             devices: [macbook, airpods]
         )
 
-        monitor.setFallbackDevice(name: "")
+        monitor.setFallbackDevice(nil)
         #expect(prefs.fallbackDevice == "")
         #expect(mockAudio.setInputDeviceCalls.isEmpty)
 
@@ -503,7 +503,7 @@ struct FallbackDeviceTests {
 
         mockAudio.devices = [macbook, usbMic]
         mockAudio.currentDefault = usbMic
-        monitor.setFallbackDevice(name: "MacBook Pro Microphone")
+        monitor.setFallbackDevice(macbook)
 
         #expect(mockAudio.setInputDeviceCalls.isEmpty)
     }
@@ -518,7 +518,7 @@ struct FallbackDeviceTests {
         )
 
         mockAudio.devices = [macbook, usbMic]
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
 
         #expect(mockAudio.setInputDeviceCalls == ["USB Microphone"])
         #expect(monitor.currentDevice == "USB Microphone")

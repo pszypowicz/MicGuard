@@ -58,7 +58,7 @@ struct StatusBroadcastTests {
         // CoreAudio may apply the new default after setInputDevice returns
         mockAudio.setInputDeviceAppliesImmediately = false
         mockAudio.muted[macbook.id] = true
-        monitor.setPreferredDevice(name: "USB Microphone")
+        monitor.setPreferredDevice(usbMic)
         monitor.broadcastStatus()
 
         #expect(mockAudio.observedDeviceIDs == [usbMic.id])
