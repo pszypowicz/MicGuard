@@ -28,6 +28,21 @@ public struct LiveAudioDevices: AudioDeviceProviding {
         AudioDevices.isInputMuted(for: deviceID)
     }
 
+    public func observeName(
+        of deviceID: AudioDeviceID, onChange: @escaping @MainActor (String) -> Void
+    ) -> (@MainActor () -> Void)? {
+        let address = AudioDevices.globalAddress(kAudioObjectPropertyName)
+        let listener = try? PropertyListener(deviceID, address) {
+            Task { @MainActor in
+                if let name = AudioDevices.deviceName(deviceID) {
+                    onChange(name)
+                }
+            }
+        }
+        guard let listener else { return nil }
+        return { listener.remove() }
+    }
+
     public func observeLevel(
         of deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void
     ) -> (any LevelObservation)? {

@@ -54,7 +54,7 @@ public enum AudioDevices {
         readString(id, globalAddress(kAudioDevicePropertyDeviceUID)) ?? ""
     }
 
-    private static func deviceName(_ id: AudioDeviceID) -> String? {
+    static func deviceName(_ id: AudioDeviceID) -> String? {
         readString(id, globalAddress(kAudioObjectPropertyName))
     }
 

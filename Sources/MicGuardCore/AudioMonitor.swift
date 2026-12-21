@@ -41,7 +41,9 @@ public final class AudioMonitor {
     /// UID of the current input device, empty when there is none or the
     /// device has no UID. `setCurrent(_:)` sets it together with `currentDevice`.
     var currentUID: String = ""
-    public var inputDevices: [AudioDevice] = []
+    public var inputDevices: [AudioDevice] = [] {
+        didSet { syncNameListeners() }
+    }
     /// Name of the current output device; empty when there is none. Shown in
     /// Settings, and independent of input switching.
     public var currentOutput: String = ""
@@ -79,6 +81,8 @@ public final class AudioMonitor {
 
     /// The device behind `currentDevice`, which the level listeners watch.
     @ObservationIgnored private var currentDeviceID: AudioDeviceID?
+    @ObservationIgnored private var currentOutputID: AudioDeviceID?
+    @ObservationIgnored private var nameCancellations: [AudioDeviceID: @MainActor () -> Void] = [:]
     @ObservationIgnored private var levelObservation: (any LevelObservation)?
     @ObservationIgnored private var statusDebounceWork: DispatchWorkItem?
     /// Default input and device list listeners, registered once by `start()`.
@@ -430,7 +434,10 @@ public final class AudioMonitor {
     }
 
     func handleDefaultOutputChanged() {
-        currentOutput = audio.currentOutputDevice()?.name ?? ""
+        let output = audio.currentOutputDevice()
+        currentOutput = output?.name ?? ""
+        currentOutputID = output?.id
+        syncNameListeners()
     }
 
     /// The device MicGuard keeps as the input: the device in `devices` that
@@ -442,10 +449,17 @@ public final class AudioMonitor {
 
     func handleDefaultInputChanged() {
         guard let newDefault = audio.currentInputDevice() else { return }
-        if let pending = pendingSwitch,
-           Self.isSame(newDefault, as: pending.device)
-            || CFAbsoluteTimeGetCurrent() - pending.requestedAt >= Self.pendingSwitchTimeout {
-            pendingSwitch = nil
+        if let pending = pendingSwitch {
+            if CFAbsoluteTimeGetCurrent() - pending.requestedAt >= Self.pendingSwitchTimeout {
+                pendingSwitch = nil
+            } else if Self.isSame(newDefault, as: pending.device) {
+                // A stale callback can move the current input back to the old
+                // device after a rename. This is still our switch, so don't
+                // learn the new name as a user choice.
+                pendingSwitch = nil
+                setCurrent(newDefault)
+                return
+            }
         }
         guard !Self.isSame(newDefault, name: currentDevice, uid: currentUID) else {
             // The same device, possibly reconnected or recreated under a new
@@ -606,6 +620,36 @@ public final class AudioMonitor {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
     }
 
+    // MARK: - Device Names
+
+    /// A rename need not change the default or the device list. Watch each
+    /// device shown in Settings once, even when it serves both directions.
+    private func syncNameListeners() {
+        var ids = Set(inputDevices.map(\.id))
+        if let currentDeviceID { ids.insert(currentDeviceID) }
+        if let currentOutputID { ids.insert(currentOutputID) }
+        for id in nameCancellations.keys where !ids.contains(id) {
+            nameCancellations.removeValue(forKey: id)?()
+        }
+        for id in ids where nameCancellations[id] == nil {
+            nameCancellations[id] = audio.observeName(of: id) { [weak self] name in
+                self?.handleNameChange(for: id, to: name)
+            }
+        }
+    }
+
+    /// Keep a rename out of the switch and settle logic. A saved name
+    /// still reads as offline until the user picks the renamed device.
+    private func handleNameChange(for id: AudioDeviceID, to name: String) {
+        guard !name.isEmpty else { return }
+        if let index = inputDevices.firstIndex(where: { $0.id == id }), inputDevices[index].name != name {
+            inputDevices[index].name = name
+        }
+        if pendingSwitch?.device.id == id { pendingSwitch?.device.name = name }
+        if currentDeviceID == id { currentDevice = name }
+        if currentOutputID == id { currentOutput = name }
+    }
+
     // MARK: - Volume/Mute Listeners
 
     /// Points the volume and mute listeners at the device behind
@@ -630,6 +674,7 @@ public final class AudioMonitor {
         levelObservation?.cancel()
         levelObservation = nil
         currentDeviceID = id
+        syncNameListeners()
         if let id {
             levelObservation = audio.observeLevel(of: id) { [weak self] in
                 self?.debouncedBroadcastStatus()

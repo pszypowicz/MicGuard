@@ -19,6 +19,11 @@ public protocol AudioDeviceProviding {
     func currentInputDevice() -> AudioDevice?
     func setInputDevice(id: AudioDeviceID) -> Bool
     func currentOutputDevice() -> AudioDevice?
+    /// Calls `onChange` with the new device name. Returns a cancellation
+    /// closure, or nil if the listener couldn't be installed.
+    func observeName(
+        of deviceID: AudioDeviceID, onChange: @escaping @MainActor (String) -> Void
+    ) -> (@MainActor () -> Void)?
     /// Input volume scalar, 0...1.
     func inputVolume(for deviceID: AudioDeviceID) -> Float32?
     func isInputMuted(for deviceID: AudioDeviceID) -> Bool?

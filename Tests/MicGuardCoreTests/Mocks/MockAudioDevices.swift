@@ -42,6 +42,25 @@ final class MockAudioDevices: AudioDeviceProviding {
         muted[deviceID]
     }
 
+    private(set) var nameListeners: [AudioDeviceID: @MainActor (String) -> Void] = [:]
+
+    func observeName(
+        of deviceID: AudioDeviceID, onChange: @escaping @MainActor (String) -> Void
+    ) -> (@MainActor () -> Void)? {
+        precondition(nameListeners[deviceID] == nil)
+        nameListeners[deviceID] = onChange
+        return { [weak self] in self?.nameListeners[deviceID] = nil }
+    }
+
+    func rename(_ device: AudioDevice, to name: String) {
+        if let index = devices.firstIndex(where: { $0.id == device.id }) {
+            devices[index].name = name
+        }
+        if currentDefault?.id == device.id { currentDefault?.name = name }
+        if currentOutput?.id == device.id { currentOutput?.name = name }
+        nameListeners[device.id]?(name)
+    }
+
     func observeLevel(
         of deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void
     ) -> (any LevelObservation)? {
