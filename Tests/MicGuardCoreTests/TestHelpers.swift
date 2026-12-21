@@ -23,7 +23,7 @@ func makeMonitor(
     preferredUID: String = "",
     fallback: String = "",
     fallbackUID: String = "",
-    current: AudioDevice = macbook,
+    current: AudioDevice? = macbook,
     devices: [AudioDevice] = [macbook],
     status: StatusRecorder? = nil
 ) -> (monitor: AudioMonitor, audio: MockAudioDevices, prefs: Preferences) {
@@ -45,8 +45,8 @@ func makeMonitor(
     monitor.fallbackDevice = fallback
     monitor.fallbackDeviceUID = fallbackUID
     // The UID first, so the level listener lands on the right device
-    monitor.currentUID = current.uid
-    monitor.currentDevice = current.name
+    monitor.currentUID = current?.uid ?? ""
+    monitor.currentDevice = current?.name ?? ""
     monitor.inputDevices = devices
     monitor.previousDeviceIDs = Set(devices.map(\.id))
 

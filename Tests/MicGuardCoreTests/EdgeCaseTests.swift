@@ -6,6 +6,55 @@ import Testing
 @Suite("Edge Cases")
 struct EdgeCaseTests {
 
+    @Test("Launch without an input → the first default becomes the preferred microphone",
+          arguments: ["auto", "manual"], [true, false])
+    func firstInputAfterLaunch(mode: String, listFirst: Bool) {
+        let (monitor, mockAudio, prefs) = makeMonitor(
+            mode: mode, preferred: "", current: nil, devices: []
+        )
+        #expect(monitor.readPreference().isEmpty)
+
+        mockAudio.devices = [usbMic]
+        mockAudio.currentDefault = usbMic
+        if listFirst {
+            monitor.handleDeviceListChanged()
+            monitor.handleDefaultInputChanged()
+        } else {
+            monitor.handleDefaultInputChanged()
+            monitor.handleDeviceListChanged()
+        }
+
+        #expect(prefs.preferredDevice == usbMic.name)
+        #expect(prefs.preferredDeviceUID == usbMic.uid)
+        #expect(mockAudio.setInputDeviceIDs.isEmpty)
+
+        mockAudio.devices = [usbMic, airpods]
+        mockAudio.currentDefault = airpods
+        monitor.handleDeviceListChanged()
+        monitor.handleDefaultInputChanged()
+
+        #expect(mockAudio.setInputDeviceIDs == [usbMic.id])
+        #expect(monitor.currentDevice == usbMic.name)
+    }
+
+    @Test("Launch without an input → the first default leaves an offline preference intact",
+          arguments: ["auto", "manual"])
+    func firstInputKeepsOfflinePreference(mode: String) {
+        let (monitor, mockAudio, prefs) = makeMonitor(
+            mode: mode, preferred: studioMic.name, preferredUID: studioMic.uid,
+            current: nil, devices: []
+        )
+
+        mockAudio.devices = [usbMic]
+        mockAudio.currentDefault = usbMic
+        monitor.handleDeviceListChanged()
+        monitor.handleDefaultInputChanged()
+
+        #expect(monitor.currentDevice == usbMic.name)
+        #expect(prefs.preferredDevice == studioMic.name)
+        #expect(prefs.preferredDeviceUID == studioMic.uid)
+    }
+
     @Test("No preferred device + new device connects - accepts without crash")
     func noPreferredAccepts() {
         let (monitor, mockAudio, _) = makeMonitor(
