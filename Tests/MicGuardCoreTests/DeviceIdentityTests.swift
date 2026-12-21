@@ -340,7 +340,7 @@ struct DeviceIdentityTests {
         mockAudio.devices = [macbook, renamed]
         mockAudio.currentDefault = renamed
         monitor.handleDefaultInputChanged()
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitUntil { status.posts.last?["device"] == "Renamed Mic" }
 
         #expect(monitor.currentDevice == "Renamed Mic")
         #expect(status.posts.last == ["device": "Renamed Mic", "muted": "false"])
