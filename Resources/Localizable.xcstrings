@@ -8,6 +8,12 @@
             "state" : "translated",
             "value" : "%@ (brak połączenia)"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (frånkopplad)"
+          }
         }
       }
     },
@@ -17,6 +23,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MicGuard…"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om MicGuard"
           }
         }
       }
@@ -35,6 +47,12 @@
             "state" : "translated",
             "value" : "Informacje o MicGuard"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om MicGuard"
+          }
         }
       }
     },
@@ -44,6 +62,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aby dokończyć włączanie, zezwól na otwieranie MicGuard w ustawieniach Rzeczy i rozszerzenia otwierane podczas logowania."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillåt MicGuard under Startobjekt och tillägg för att slutföra inställningen."
           }
         }
       }
@@ -55,6 +79,12 @@
             "state" : "translated",
             "value" : "Tryb automatyczny"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatiskt läge"
+          }
         }
       }
     },
@@ -64,6 +94,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bieżące wejście"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ljud in"
           }
         }
       }
@@ -75,6 +111,12 @@
             "state" : "translated",
             "value" : "Bieżące wyjście"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ljud ut"
+          }
         }
       }
     },
@@ -84,6 +126,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapasowy"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reserv"
           }
         }
       }
@@ -95,6 +143,12 @@
             "state" : "translated",
             "value" : "Ogólne"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allmänt"
+          }
         }
       }
     },
@@ -104,6 +158,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Repozytorium GitHub"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projektet på GitHub"
           }
         }
       }
@@ -115,6 +175,12 @@
             "state" : "translated",
             "value" : "Otwieraj podczas logowania"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppna vid inloggning"
+          }
         }
       }
     },
@@ -125,12 +191,24 @@
             "state" : "translated",
             "value" : "Ustawienia MicGuard"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inställningar för MicGuard"
+          }
         }
       }
     },
     "Microphone" : {
       "localizations" : {
         "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon"
+          }
+        },
+        "sv" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mikrofon"
@@ -145,6 +223,12 @@
             "state" : "translated",
             "value" : "Brak"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen"
+          }
         }
       }
     },
@@ -154,6 +238,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Otwórz Rzeczy otwierane podczas logowania"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppna startobjekt"
           }
         }
       }
@@ -165,6 +255,12 @@
             "state" : "translated",
             "value" : "Preferowany"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Förstahandsval"
+          }
         }
       }
     },
@@ -174,6 +270,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chroni preferowany mikrofon podczas podłączania i odłączania urządzeń, a zmiany wprowadzone w Ustawieniach systemowych traktuje jako zamierzone. Wyłącz, aby cofać każdą zmianę wejścia, również wprowadzoną przez Ciebie."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MicGuard behåller ditt förstahandsval när enheter ansluts eller kopplas från. Om du byter mikrofon i Systeminställningar sparas ditt val. Stäng av automatiskt läge om du vill att MicGuard ska ångra alla byten, även dina egna."
           }
         }
       }
@@ -185,6 +287,12 @@
             "state" : "translated",
             "value" : "Zakończ MicGuard"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avsluta MicGuard"
+          }
         }
       }
     },
@@ -194,6 +302,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ustawienia…"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inställningar…"
           }
         }
       }
@@ -205,6 +319,12 @@
             "state" : "translated",
             "value" : "Pokazuj ikonę na pasku menu"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa symbol i menyraden"
+          }
         }
       }
     },
@@ -214,6 +334,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dźwięk"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ljud"
           }
         }
       }
@@ -225,6 +351,12 @@
             "state" : "translated",
             "value" : "Wesprzyj ten projekt"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stöd projektet"
+          }
         }
       }
     },
@@ -234,6 +366,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Używany, gdy preferowany mikrofon jest odłączony. MicGuard wraca do niego po ponownym podłączeniu. W trybie automatycznym zmiana wprowadzona w tym czasie w Ustawieniach systemowych zastępuje ten wybór."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Används när mikrofonen du valt i första hand är frånkopplad. MicGuard byter tillbaka när du ansluter den igen. Om automatiskt läge är på och du byter mikrofon i Systeminställningar under tiden blir den nya mikrofonen din reserv."
           }
         }
       }
@@ -245,6 +383,12 @@
             "state" : "translated",
             "value" : "Wersja %@"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
         }
       }
     },
@@ -255,6 +399,12 @@
             "state" : "translated",
             "value" : "Gdy ikona jest ukryta, otwórz MicGuard ponownie, aby tu wrócić."
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om du gömmer symbolen kan du öppna MicGuard igen för att komma tillbaka hit."
+          }
         }
       }
     },
@@ -264,6 +414,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autor: %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "av %@"
           }
         }
       }
