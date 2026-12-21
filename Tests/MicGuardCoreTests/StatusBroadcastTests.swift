@@ -92,7 +92,7 @@ struct StatusBroadcastTests {
 
         mockAudio.muted[usbMic.id] = true
         mockAudio.fireLevelChange(for: usbMic.id)
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitUntil { status.posts.count > before }
 
         #expect(status.posts.count == before + 1)
         #expect(status.posts.last == ["device": "USB Microphone", "muted": "true"])

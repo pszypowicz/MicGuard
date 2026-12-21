@@ -17,6 +17,14 @@ final class StatusRecorder {
     var posts: [[String: String]] = []
 }
 
+/// Returns once `condition` holds, or after `timeout` if it never does.
+func waitUntil(timeout: Duration = .seconds(5), _ condition: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + timeout
+    while !condition(), ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
 func makeMonitor(
     mode: String = "auto",
     preferred: String = "MacBook Pro Microphone",
