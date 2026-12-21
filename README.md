@@ -67,7 +67,7 @@ Always reverts to your chosen preferred device, or to the fallback device while 
 
 Pick a fallback microphone in Settings, and MicGuard uses it while your preferred mic is disconnected. When the preferred mic reconnects, MicGuard switches back to it. For example, you can keep an external mic at your desk and the MacBook mic on the go, and AirPods don't take over the input in either place.
 
-In Auto mode, a switch you make in System Settings while the preferred mic is disconnected replaces the fallback, so the preferred mic still wins when it comes back. Without a fallback, MicGuard accepts whatever input macOS picks until the preferred mic reconnects.
+In Auto mode, a switch you make in System Settings while the preferred mic is disconnected replaces the fallback, so the preferred mic still wins when it comes back. Without a fallback, MicGuard accepts whatever input macOS picks until the preferred mic reconnects. A switch you make in System Settings during that time becomes your new preferred mic. MicGuard then stays on it when the old one comes back.
 
 ## Configuration
 
