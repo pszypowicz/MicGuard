@@ -26,11 +26,16 @@ public protocol AudioDeviceProviding {
     /// until the observation is cancelled. Nil if the device exposes neither.
     func observeLevel(
         of deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void
-    ) -> (any LevelObservation)?
+    ) -> (any DeviceObservation)?
+    /// Calls `onChange` when the device's name changes, until the
+    /// observation is cancelled. Nil if the listener can't be registered.
+    func observeName(
+        of deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void
+    ) -> (any DeviceObservation)?
 }
 
-/// Volume and mute listeners on one device.
-public protocol LevelObservation: AnyObject {
+/// CoreAudio listeners on one device.
+public protocol DeviceObservation: AnyObject {
     var deviceID: AudioDeviceID { get }
     func cancel()
 }

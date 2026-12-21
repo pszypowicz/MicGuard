@@ -30,14 +30,49 @@ public struct LiveAudioDevices: AudioDeviceProviding {
 
     public func observeLevel(
         of deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void
-    ) -> (any LevelObservation)? {
+    ) -> (any DeviceObservation)? {
         LiveLevelObservation(deviceID: deviceID, onChange: onChange)
+    }
+
+    public func observeName(
+        of deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void
+    ) -> (any DeviceObservation)? {
+        LiveNameObservation(deviceID: deviceID, onChange: onChange)
+    }
+}
+
+/// A CoreAudio listener on a device's name, delivered on the main queue.
+/// Releasing the observation removes it too.
+final class LiveNameObservation: DeviceObservation {
+    let deviceID: AudioDeviceID
+    private var listener: PropertyListener?
+    private var cancelled = false
+
+    init?(deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void) {
+        self.deviceID = deviceID
+        let handler: () -> Void = { [weak self] in
+            Task { @MainActor in
+                // A callback queued before cancel() can still arrive
+                guard let self, !self.cancelled else { return }
+                onChange()
+            }
+        }
+        guard let listener = try? PropertyListener(
+            deviceID, AudioDevices.globalAddress(kAudioObjectPropertyName), onChange: handler
+        ) else { return nil }
+        self.listener = listener
+    }
+
+    func cancel() {
+        cancelled = true
+        listener?.remove()
+        listener = nil
     }
 }
 
 /// CoreAudio listeners on a device's input volume and mute flag, delivered
 /// on the main queue. Releasing the observation removes them too.
-final class LiveLevelObservation: LevelObservation {
+final class LiveLevelObservation: DeviceObservation {
     let deviceID: AudioDeviceID
     private var listeners: [PropertyListener] = []
     private var cancelled = false

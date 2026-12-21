@@ -41,7 +41,9 @@ public final class AudioMonitor {
     /// UID of the current input device, empty when there is none or the
     /// device has no UID. `setCurrent(_:)` sets it together with `currentDevice`.
     var currentUID: String = ""
-    public var inputDevices: [AudioDevice] = []
+    public var inputDevices: [AudioDevice] = [] {
+        didSet { followDeviceNames() }
+    }
     /// Name of the current output device; empty when there is none. Shown in
     /// Settings, and independent of input switching.
     public var currentOutput: String = ""
@@ -79,7 +81,11 @@ public final class AudioMonitor {
 
     /// The device behind `currentDevice`, which the level listeners watch.
     @ObservationIgnored private var currentDeviceID: AudioDeviceID?
-    @ObservationIgnored private var levelObservation: (any LevelObservation)?
+    @ObservationIgnored private var levelObservation: (any DeviceObservation)?
+    /// The device behind `currentOutput`.
+    @ObservationIgnored private var currentOutputID: AudioDeviceID?
+    /// Name listeners on the input devices and the current output, one per device.
+    @ObservationIgnored private var nameObservations: [AudioDeviceID: any DeviceObservation] = [:]
     @ObservationIgnored private var statusDebounceWork: DispatchWorkItem?
     /// Default input and device list listeners, registered once by `start()`.
     @ObservationIgnored private var systemListeners: [PropertyListener] = []
@@ -374,6 +380,15 @@ public final class AudioMonitor {
     // MARK: - Device Change Detection
 
     func handleDeviceListChanged() {
+        lastDeviceListChange = CFAbsoluteTimeGetCurrent()
+        refreshDeviceList()
+    }
+
+    /// Takes in the device list: the known devices, the saved UIDs, the
+    /// current device, and a switch to the protected device when one just
+    /// connected or the current device left. Device list changes and renames
+    /// both run it, and only a device list change starts a settle period.
+    private func refreshDeviceList() {
         let newDevices = audio.listInputDevices()
         let newIDs = Set(newDevices.map(\.id))
         let addedIDs = newIDs.subtracting(previousDeviceIDs)
@@ -386,7 +401,6 @@ public final class AudioMonitor {
             logger.debug("DEVICE_LIST_CHANGED: no additions or removals")
         }
 
-        lastDeviceListChange = CFAbsoluteTimeGetCurrent()
         if let pending = pendingSwitch, !newDevices.contains(where: { Self.isSame($0, as: pending.device) }) {
             pendingSwitch = nil
         }
@@ -435,7 +449,12 @@ public final class AudioMonitor {
     }
 
     func handleDefaultOutputChanged() {
-        currentOutput = audio.currentOutputDevice()?.name ?? ""
+        let output = audio.currentOutputDevice()
+        currentOutput = output?.name ?? ""
+        if currentOutputID != output?.id {
+            currentOutputID = output?.id
+            followDeviceNames()
+        }
     }
 
     /// The device MicGuard keeps as the input: the device in `devices` that
@@ -447,10 +466,14 @@ public final class AudioMonitor {
 
     func handleDefaultInputChanged() {
         guard let newDefault = audio.currentInputDevice() else { return }
-        if let pending = pendingSwitch,
-           Self.isSame(newDefault, as: pending.device)
-            || CFAbsoluteTimeGetCurrent() - pending.requestedAt >= Self.pendingSwitchTimeout {
-            pendingSwitch = nil
+        var ownSwitchLanded = false
+        if let pending = pendingSwitch {
+            if Self.isSame(newDefault, as: pending.device) {
+                ownSwitchLanded = true
+                pendingSwitch = nil
+            } else if CFAbsoluteTimeGetCurrent() - pending.requestedAt >= Self.pendingSwitchTimeout {
+                pendingSwitch = nil
+            }
         }
         guard !Self.isSame(newDefault, name: currentDevice, uid: currentUID) else {
             // The same device, possibly reconnected or recreated under a new
@@ -496,9 +519,9 @@ public final class AudioMonitor {
         let isSettled = CFAbsoluteTimeGetCurrent() - lastDeviceListChange >= settleSeconds
 
         let userSwitch = isSettled && !isNew
-        if userSwitch && pendingSwitch == nil {
+        if userSwitch && pendingSwitch == nil && !ownSwitchLanded {
             // Known device, devices settled, and no switch of MicGuard's own
-            // still pending - user switch via System Settings.
+            // pending or just landed - user switch via System Settings.
             // While the preferred device is offline, the choice replaces the
             // fallback, so the preferred device still wins when it reconnects.
             let preferredOffline = !preferredDevice.isEmpty
@@ -529,8 +552,8 @@ public final class AudioMonitor {
                 }
                 revertHijack()
                 // Extend settle period - a revert means devices aren't stable
-                // yet. A callback that only predates MicGuard's own switch
-                // says nothing about device stability, so it doesn't extend it.
+                // yet. A callback that only predates or confirms MicGuard's own
+                // switch says nothing about device stability, so it doesn't extend it.
                 if !userSwitch {
                     lastDeviceListChange = CFAbsoluteTimeGetCurrent()
                 }
@@ -609,6 +632,46 @@ public final class AudioMonitor {
         }
         statusDebounceWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+
+    // MARK: - Device Names
+
+    /// Points the name listeners at the input devices and the current
+    /// output. A rename changes neither the default devices nor the device
+    /// list, so without these listeners Settings keeps the old name.
+    private func followDeviceNames() {
+        var ids = Set(inputDevices.map(\.id))
+        if let currentOutputID { ids.insert(currentOutputID) }
+        for (id, observation) in nameObservations where !ids.contains(id) {
+            observation.cancel()
+            nameObservations[id] = nil
+        }
+        for id in ids where nameObservations[id] == nil {
+            nameObservations[id] = audio.observeName(of: id) { [weak self] in
+                self?.handleNameChanged(of: id)
+            }
+        }
+    }
+
+    /// Takes in the rename of an input device like a device list change, so
+    /// the renamed device follows the same rules, but starts no settle
+    /// period. A saved device no longer matches it until it is picked again.
+    /// A pending switch to the device stays pending under the new name. A
+    /// name that can't be read changes nothing, because a device that leaves
+    /// also changes the device list.
+    func handleNameChanged(of id: AudioDeviceID) {
+        if let listed = inputDevices.first(where: { $0.id == id }),
+           let name = audio.listInputDevices().first(where: { $0.id == id })?.name,
+           name != listed.name {
+            logger.info("Input device '\(listed.name, privacy: .public)' [id=\(id, privacy: .public)] renamed to '\(name, privacy: .public)'")
+            if pendingSwitch?.device.id == id {
+                pendingSwitch?.device.name = name
+            }
+            refreshDeviceList()
+        }
+        if id == currentOutputID, let output = audio.currentOutputDevice(), output.id == id {
+            currentOutput = output.name
+        }
     }
 
     // MARK: - Volume/Mute Listeners

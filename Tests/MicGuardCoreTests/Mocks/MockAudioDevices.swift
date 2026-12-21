@@ -13,7 +13,7 @@ final class MockAudioDevices: AudioDeviceProviding {
     var setInputDeviceIDs: [AudioDeviceID] = []
     var volumes: [AudioDeviceID: Float32] = [:]
     var muted: [AudioDeviceID: Bool] = [:]
-    private var observations: [MockLevelObservation] = []
+    private var observations: [MockObservation] = []
 
     /// Devices with level listeners that haven't been cancelled.
     var observedDeviceIDs: [AudioDeviceID] {
@@ -44,8 +44,8 @@ final class MockAudioDevices: AudioDeviceProviding {
 
     func observeLevel(
         of deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void
-    ) -> (any LevelObservation)? {
-        let observation = MockLevelObservation(deviceID: deviceID, onChange: onChange)
+    ) -> (any DeviceObservation)? {
+        let observation = MockObservation(deviceID: deviceID, onChange: onChange)
         observations.append(observation)
         return observation
     }
@@ -55,9 +55,41 @@ final class MockAudioDevices: AudioDeviceProviding {
             observation.onChange()
         }
     }
+
+    private var nameObservations: [MockObservation] = []
+
+    /// Devices with name listeners that haven't been cancelled, one entry
+    /// per listener.
+    var nameObservedDeviceIDs: [AudioDeviceID] {
+        nameObservations.filter { !$0.cancelled }.map(\.deviceID)
+    }
+
+    func observeName(
+        of deviceID: AudioDeviceID, onChange: @escaping @MainActor () -> Void
+    ) -> (any DeviceObservation)? {
+        let observation = MockObservation(deviceID: deviceID, onChange: onChange)
+        nameObservations.append(observation)
+        return observation
+    }
+
+    /// Renames the device wherever it is reported, then fires its name listeners.
+    func rename(_ device: AudioDevice, to name: String) {
+        for index in devices.indices where devices[index].id == device.id {
+            devices[index].name = name
+        }
+        if currentDefault?.id == device.id { currentDefault?.name = name }
+        if currentOutput?.id == device.id { currentOutput?.name = name }
+        fireNameChange(for: device.id)
+    }
+
+    func fireNameChange(for deviceID: AudioDeviceID) {
+        for observation in nameObservations where !observation.cancelled && observation.deviceID == deviceID {
+            observation.onChange()
+        }
+    }
 }
 
-final class MockLevelObservation: LevelObservation {
+final class MockObservation: DeviceObservation {
     let deviceID: AudioDeviceID
     let onChange: @MainActor () -> Void
     var cancelled = false
