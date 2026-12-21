@@ -72,7 +72,7 @@ struct SettingsView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Label("Fallback", systemImage: "lifepreserver")
-                        InfoDot("Used while the preferred microphone is disconnected. MicGuard switches back when it reconnects. In Auto Mode, a switch you make in System Settings during that time replaces this choice.")
+                        InfoDot("Used while the preferred microphone is disconnected. MicGuard switches back when it reconnects. In Auto Mode, a switch you make in System Settings during that time replaces the fallback. With no fallback set, the switch replaces the preferred microphone instead.")
                     }
                 }
                 Toggle(isOn: autoModeBinding) {

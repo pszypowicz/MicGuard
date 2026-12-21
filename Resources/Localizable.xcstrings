@@ -360,18 +360,18 @@
         }
       }
     },
-    "Used while the preferred microphone is disconnected. MicGuard switches back when it reconnects. In Auto Mode, a switch you make in System Settings during that time replaces this choice." : {
+    "Used while the preferred microphone is disconnected. MicGuard switches back when it reconnects. In Auto Mode, a switch you make in System Settings during that time replaces the fallback. With no fallback set, the switch replaces the preferred microphone instead." : {
       "localizations" : {
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Używany, gdy preferowany mikrofon jest odłączony. MicGuard wraca do niego po ponownym podłączeniu. W trybie automatycznym zmiana wprowadzona w tym czasie w Ustawieniach systemowych zastępuje ten wybór."
+            "value" : "Używany, gdy preferowany mikrofon jest odłączony. MicGuard wraca do niego po ponownym podłączeniu. W trybie automatycznym zmiana wprowadzona w tym czasie w Ustawieniach systemowych zastępuje mikrofon zapasowy. Jeśli mikrofon zapasowy nie jest wybrany, zmiana zastępuje preferowany mikrofon."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Används när mikrofonen du valt i första hand är frånkopplad. MicGuard byter tillbaka när du ansluter den igen. Om automatiskt läge är på och du byter mikrofon i Systeminställningar under tiden blir den nya mikrofonen din reserv."
+            "value" : "Används när mikrofonen du valt i första hand är frånkopplad. MicGuard byter tillbaka när du ansluter den igen. Om automatiskt läge är på och du byter mikrofon i Systeminställningar under tiden blir den nya mikrofonen din reserv. Om du inte har valt någon reserv blir den nya mikrofonen i stället ditt förstahandsval."
           }
         }
       }
