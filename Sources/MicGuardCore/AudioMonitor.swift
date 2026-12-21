@@ -406,8 +406,13 @@ public final class AudioMonitor {
             // list keeps a switch CoreAudio hasn't applied yet as current.
             setCurrent(listedCurrent)
         } else if let device = audio.currentInputDevice() {
-            // Current device disconnected: settle on whatever macOS picked
-            logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - falling back to '\(device.name, privacy: .public)'")
+            if !currentDevice.isEmpty {
+                logger.info("Current device '\(self.currentDevice, privacy: .public)' disconnected - falling back to '\(device.name, privacy: .public)'")
+            } else if preferredDevice.isEmpty {
+                // We launched without an input. Once this device is current,
+                // a default input callback for it won't initialize the preference.
+                savePreferred(device)
+            }
             previousDeviceIDs.insert(device.id)
             setCurrent(device)
         } else if !currentDevice.isEmpty {
