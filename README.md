@@ -21,7 +21,7 @@ brew install pszypowicz/tap/micguard
 
 Release builds have a Developer ID signature and Apple notarization, so Gatekeeper accepts them as they are.
 
-Release candidates ship as GitHub pre-releases and through the `micguard@beta` cask. While `micguard@beta` is installed, it replaces `micguard`. The [tap README](https://github.com/pszypowicz/homebrew-tap#micguard) tells you how to switch between the two casks and how to move from the old `mic-guard` cask.
+Release candidates ship only as GitHub pre-releases. The [tap README](https://github.com/pszypowicz/homebrew-tap#micguard) tells you how to move to `micguard` from the old `mic-guard` and `micguard@beta` casks.
 
 ### Direct download
 
