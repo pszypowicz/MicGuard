@@ -50,3 +50,14 @@ public func deviceRows(connected: [AudioDevice], saved: [DeviceKey]) -> [DeviceR
         return DeviceRow(key: row.key, label: label, available: row.available)
     }
 }
+
+extension AudioMonitor {
+    /// Use the pickers' numbering only when the current device can be
+    /// identified among the connected rows. A name alone can match twins.
+    public func currentInputLabel(in rows: [DeviceRow]) -> String {
+        guard !currentUID.isEmpty else { return currentDevice }
+        let key = DeviceKey(name: currentDevice, uid: currentUID)
+        let matches = rows.filter { $0.available && $0.key == key }
+        return matches.count == 1 ? matches[0].label : currentDevice
+    }
+}
