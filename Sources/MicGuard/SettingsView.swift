@@ -58,7 +58,7 @@ struct SettingsView: View {
     private var monitor: AudioMonitor { AudioMonitor.shared }
 
     var body: some View {
-        let rows = pickerRows
+        let rows = inputRows
         Form {
             Section {
                 Picker(selection: preferredDeviceBinding) {
@@ -87,7 +87,7 @@ struct SettingsView: View {
 
             Section {
                 LabeledContent {
-                    monitor.currentDevice.isEmpty ? Text("None") : Text(verbatim: monitor.currentDevice)
+                    rows.currentInput.isEmpty ? Text("None") : Text(verbatim: rows.currentInput)
                 } label: {
                     Label("Current Input", systemImage: "waveform")
                 }
@@ -191,16 +191,16 @@ struct SettingsView: View {
         monitor.inputDevices.first { DeviceKey($0) == key }
     }
 
-    // Both pickers take their rows from one list, so a device has the same
-    // label in each. A disconnected selection stays listed as "(offline)" so
-    // the picker's selection remains valid until it reconnects.
-    private var pickerRows: (preferred: [DeviceRow], fallback: [DeviceRow]) {
+    // Both pickers and Current Input share the same numbering. A disconnected
+    // selection stays listed as "(offline)" so it remains valid until it reconnects.
+    private var inputRows: (preferred: [DeviceRow], fallback: [DeviceRow], currentInput: String) {
         let preferred = preferredSelection
         let fallback = fallbackSelection
         let rows = deviceRows(connected: monitor.inputDevices, saved: [preferred, fallback])
         return (
             preferred: rows.filter { $0.available || $0.key == preferred },
-            fallback: rows.filter { ($0.available || $0.key == fallback) && $0.key != preferred }
+            fallback: rows.filter { ($0.available || $0.key == fallback) && $0.key != preferred },
+            currentInput: monitor.currentInputLabel(in: rows)
         )
     }
 

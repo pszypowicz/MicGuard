@@ -45,6 +45,42 @@ struct DeviceRowsTests {
         #expect(rows.map(\.label) == [macbook.name, usbMic.name])
     }
 
+    @Test("Switching twins → Current Input follows the picker numbers, the broadcast keeps the name")
+    func currentInputFollowsTwinSwitch() {
+        let status = StatusRecorder()
+        let (monitor, audio, _) = makeMonitor(current: twinA, devices: [twinB, twinA], status: status)
+        let rows = deviceRows(connected: monitor.inputDevices, saved: [])
+
+        #expect(monitor.currentInputLabel(in: rows) == "Twin Microphone (1)")
+        audio.currentDefault = twinB
+        monitor.handleDefaultInputChanged()
+        #expect(monitor.currentInputLabel(in: rows) == "Twin Microphone (2)")
+
+        monitor.broadcastStatus()
+        #expect(status.posts.last?["device"] == twinB.name)
+    }
+
+    @Test("Saved twin offline → Current Input numbers only the connected twin")
+    func currentInputSkipsOfflineRow() {
+        let rows = deviceRows(connected: [twinB], saved: [DeviceKey(twinA)])
+        let (monitor, _, _) = makeMonitor(current: twinB, devices: [twinB])
+
+        #expect(monitor.currentInputLabel(in: rows) == "Twin Microphone (2)")
+        monitor.currentUID = twinA.uid
+        #expect(monitor.currentInputLabel(in: rows) == twinA.name)
+    }
+
+    @Test("Missing or duplicate UID → Current Input does not guess a number")
+    func currentInputAmbiguous() {
+        for uid in ["", twinB.uid] {
+            let other = AudioDevice(id: twinA.id, uid: uid, name: twinA.name)
+            let (monitor, _, _) = makeMonitor(current: other, devices: [other, twinB])
+            let rows = deviceRows(connected: monitor.inputDevices, saved: [])
+
+            #expect(monitor.currentInputLabel(in: rows) == other.name)
+        }
+    }
+
     @Test("Mixed devices → sorted by name, then UID")
     func sortedByNameThenUID() {
         let rows = deviceRows(connected: [usbMic, twinB, macbook, twinA], saved: [])
